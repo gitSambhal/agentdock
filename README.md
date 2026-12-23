@@ -1,0 +1,42 @@
+# AgentDock
+
+A small card at the macOS Dock that shows Claude Code permission requests and questions. Click ✓ to allow or ✕ to deny, or click an answer.
+
+- Point at the card to see the full command or change.
+- The card shows beside the Dock when there is space, and above the Dock when there is not.
+- AgentDock never answers for you. After 60 seconds, or when the app is paused or closed, only the normal Claude Code prompt remains.
+- Multiple-choice questions show one button for each option. To type your own answer, click "Answer in the session".
+- Plans (`ExitPlanMode`) and questions with previews stay in the agent session.
+- It works in the terminal and in the Code tab of the Claude desktop app. In auto mode, cards are rare, because Claude Code asks for few permissions. Questions still show.
+
+## Install
+
+```bash
+./build.sh install
+```
+
+Then add this entry to `hooks.PermissionRequest` in your Claude Code user settings. Keep the 70 second timeout, because the hook must stop after the app does.
+
+```json
+{
+  "hooks": [
+    {
+      "type": "command",
+      "command": "~/Applications/AgentDock.app/Contents/MacOS/agentdock-hook",
+      "timeout": 70
+    }
+  ]
+}
+```
+
+## Remove
+
+1. Remove the `agentdock-hook` entry from your Claude Code user settings.
+2. Turn off "Start at Login" in the menu bar icon, then quit AgentDock.
+3. Delete `~/Applications/AgentDock.app` and `~/Library/Application Support/AgentDock`.
+
+## How it works
+
+Claude Code runs `agentdock-hook` for each `PermissionRequest` event. The hook sends the request to the app through a Unix socket that only your user can open, and prints the answer.
+
+Run the tests with `swift test`.

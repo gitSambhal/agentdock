@@ -1,0 +1,56 @@
+// Claude Code runs this for each PermissionRequest event.
+// On any problem it prints nothing and exits 0, so that the normal prompt stays in charge.
+import AgentDockShared
+import Foundation
+
+signal(SIGPIPE, SIG_IGN)
+
+// The user must read a plan first, so the agent session handles it.
+let unsupportedTools: Set<String> = ["ExitPlanMode"]
+
+let input = FileHandle.standardInput.readDataToEndOfFile()
+guard let request = try? JSONSerialization.jsonObject(with: input) as? [String: Any],
+      let tool = request["tool_name"] as? String, !unsupportedTools.contains(tool),
+      var line = try? JSONSerialization.data(withJSONObject: request)
+else { exit(0) }
+line.append(0x0A)
+
+let path = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : Wire.socketPath
+let fd = socket(AF_UNIX, SOCK_STREAM, 0)
+guard fd >= 0, Wire.withAddress(path, { connect(fd, $0, $1) }), Wire.writeAll(fd, line) else { exit(0) }
+
+let transcript = Transcript(request: request)
+let deadline = Date().addingTimeInterval(Wire.hookTimeout)
+var reply = Data()
+while !reply.contains(0x0A) {
+    let left = deadline.timeIntervalSinceNow
+    guard left > 0 else { exit(0) }
+    var descriptor = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
+    let ready = poll(&descriptor, 1, Int32(min(left, 0.5) * 1000) + 1)
+    if ready == 0 {
+        // Answered in the terminal: exit, so that the app removes the card.
+        if transcript?.hasNewResult() == true { exit(0) }
+        continue
+    }
+    if ready < 0 && errno == EINTR { continue }
+    guard ready > 0 else { exit(0) }
+    var buffer = [UInt8](repeating: 0, count: 4096)
+    let n = read(fd, &buffer, buffer.count)
+    guard n > 0 else { exit(0) }
+    reply.append(contentsOf: buffer[0..<n])
+}
+
+let decision: [String: Any]
+switch try? JSONDecoder().decode(Decision.self, from: reply) {
+case .allow: decision = ["behavior": "allow"]
+case .deny: decision = ["behavior": "deny", "message": "The user denied this request in AgentDock."]
+case .answers(let answers):
+    var updated = request["tool_input"] as? [String: Any] ?? [:]
+    updated["answers"] = answers
+    decision = ["behavior": "allow", "updatedInput": updated]
+case .pass, nil: exit(0)
+}
+let output: [String: Any] = ["hookSpecificOutput": ["hookEventName": "PermissionRequest", "decision": decision]]
+if let data = try? JSONSerialization.data(withJSONObject: output) {
+    FileHandle.standardOutput.write(data)
+}

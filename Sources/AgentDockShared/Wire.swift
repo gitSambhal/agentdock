@@ -1,0 +1,48 @@
+import Foundation
+
+/// The hook sends one line of JSON. The app replies with one line of JSON, which is a Decision.
+public enum Decision: Codable, Equatable {
+    case allow, deny
+    /// Question text to the label of the selected option.
+    case answers([String: String])
+    /// No decision: Claude Code uses its normal prompt.
+    case pass
+}
+
+public enum Wire {
+    /// Seconds before the app hands a request back.
+    public static let appTimeout: TimeInterval = 60
+    /// Safety limit in the hook. Longer than appTimeout, shorter than the 70 s hook timeout in settings.json.
+    public static let hookTimeout: TimeInterval = 65
+
+    public static var socketPath: String {
+        NSHomeDirectory() + "/Library/Application Support/AgentDock/agent.sock"
+    }
+
+    /// Calls bind or connect with a Unix socket address. Returns false when the path is too long or the call fails.
+    public static func withAddress(_ path: String, _ call: (UnsafePointer<sockaddr>, socklen_t) -> Int32) -> Bool {
+        var address = sockaddr_un()
+        address.sun_family = sa_family_t(AF_UNIX)
+        let bytes = Array(path.utf8)
+        guard bytes.count < MemoryLayout.size(ofValue: address.sun_path) else { return false }
+        withUnsafeMutableBytes(of: &address.sun_path) { $0.copyBytes(from: bytes) }
+        return withUnsafePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                call($0, socklen_t(MemoryLayout<sockaddr_un>.size)) == 0
+            }
+        }
+    }
+
+    public static func writeAll(_ fd: Int32, _ data: Data) -> Bool {
+        data.withUnsafeBytes { buffer in
+            var sent = 0
+            while sent < buffer.count {
+                let n = write(fd, buffer.baseAddress! + sent, buffer.count - sent)
+                if n < 0 && errno == EINTR { continue }
+                if n <= 0 { return false }
+                sent += n
+            }
+            return true
+        }
+    }
+}
