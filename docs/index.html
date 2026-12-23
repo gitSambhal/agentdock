@@ -358,7 +358,7 @@ button.tab:hover { height: 22px; }
       <h2>Install it in three steps</h2>
       <ol>
         <li><a href="https://github.com/gitSambhal/agentdock/releases/latest/download/AgentDock.dmg">Download AgentDock.dmg</a>, open it, and drag AgentDock to Applications. Or run <code>brew install --cask gitSambhal/tap/agentdock</code> in the terminal.</li>
-        <li>Open AgentDock. Apple did not notarize it, so macOS blocks the first start. In System Settings, open Privacy &amp; Security and click <strong>Open Anyway</strong>. A hand icon then shows in the menu bar.</li>
+        <li>Open AgentDock. Apple did not notarize it, so macOS blocks the first start. In System Settings, open Privacy &amp; Security and click <strong>Open Anyway</strong>. If you used Homebrew, macOS does not block it, because the install removes the quarantine flag. A hand icon then shows in the menu bar.</li>
         <li>Add this hook to your <a href="https://code.claude.com/docs/en/settings">Claude Code user settings</a>. If the file already has <code>hooks</code>, add only the <code>PermissionRequest</code> part to it.
           <pre>{
   "hooks": {

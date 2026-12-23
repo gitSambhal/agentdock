@@ -96,7 +96,7 @@ The link into the Claude desktop app is not documented. If it changes, the click
    brew install --cask gitSambhal/tap/agentdock
    ```
 
-2. Open AgentDock. Apple did not notarize it, so macOS blocks the first start. In System Settings, open Privacy & Security and click **Open Anyway**.
+2. Open AgentDock. Apple did not notarize it, so macOS blocks the first start. In System Settings, open Privacy & Security and click **Open Anyway**. If you used Homebrew, macOS does not block it, because the cask removes the quarantine flag.
 3. Add this hook to your [Claude Code user settings](https://code.claude.com/docs/en/settings). If the file already has `hooks`, add only the `PermissionRequest` part to it. Keep the 600 second timeout, because the hook must stop after the app does.
 
 ```json
