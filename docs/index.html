@@ -3,17 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Suhail Akhtar's AgentDock: answer Claude Code from your Dock</title>
-<meta name="description" content="A small macOS card that shows Claude Code permission requests and questions. Try the live demo.">
+<title>Suhail Akhtar's AgentDock: answer Claude Code from the notch or the Dock</title>
+<meta name="description" content="A small macOS card at the Dock or the notch that shows Claude Code permission requests and questions. Ten designs. Try the live demo.">
 <meta property="og:title" content="Suhail Akhtar's AgentDock">
-<meta property="og:description" content="Answer Claude Code from your Dock.">
-<meta property="og:image" content="cards.png">
+<meta property="og:description" content="Answer Claude Code from the notch or the Dock.">
+<meta property="og:image" content="https://gitsambhal.github.io/agentdock/themes-light.png">
 <style>
 :root {
   color-scheme: light dark;
   --desk: #b9c6d6; --desk-ink: #18202b;
   --body: #f7f8fa; --ink: #1b1e24; --quiet: #5b606a; --well: #e7e9ec; --line: #d4d7dc;
-  --cobalt: #3d63d8; --brick: #b2453a; --moss: #4a7538;
+  --cobalt: #3d63d8; --brick: #b2453a; --moss: #4a7538; --plum: #8b4a9c;
   --removed: #f4c9c5; --added: #c9e4c4;
   --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
@@ -49,11 +49,57 @@ h1 { font-size: clamp(2.5rem, 5.2vw, 4.1rem); line-height: 1.02; letter-spacing:
 .intro .needs { font-size: 14px; margin: 16px 0 0; }
 .needs a { color: inherit; }
 
-.stage { min-height: 560px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
-.log { width: 100%; height: 214px; overflow: auto; margin: 0 0 26px; padding: 16px 18px; background: #1a1d23; color: #dfe3ea; border-radius: 11px; font: 13px/1.65 var(--mono); list-style: none; box-shadow: 0 10px 30px rgb(10 16 26 / .28); }
+.stage { display: flex; flex-direction: column; align-items: center; }
+/* Registered colors can change smoothly. */
+@property --g0 { syntax: "<color>"; inherits: true; initial-value: #000; }
+@property --g1 { syntax: "<color>"; inherits: true; initial-value: #000; }
+@property --g2 { syntax: "<color>"; inherits: true; initial-value: #000; }
+@property --g3 { syntax: "<color>"; inherits: true; initial-value: #000; }
+/* A Mac screen. The black border at the top holds the notch. */
+.screen { position: relative; width: 100%; height: 610px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; padding: 0 16px 12px; border: solid #000; border-width: 10px 6px 0; border-radius: 22px 22px 6px 6px; background: linear-gradient(#c9d5e3, #9fb2c8); }
+.menubar { position: absolute; inset: 0 0 auto; height: 30px; display: flex; gap: 14px; align-items: center; padding: 0 16px; font-size: 12.5px; color: #18202b; background: rgb(255 255 255 / .28); border-radius: 13px 13px 0 0; }
+.menubar i { flex: 1; }
+.shape { --ease: cubic-bezier(.3, 1.3, .5, 1); position: absolute; top: 0; left: 50%; translate: -50%; z-index: 1; width: 160px; height: 30px; max-width: calc(100% + 8px); background: #000; box-shadow: 0 -2px #000; border-radius: 0 0 10px 10px; color-scheme: dark;
+  --body: #000; --ink: #f1f3f6; --quiet: #c3c6cc; --well: rgb(255 255 255 / .1); --line: rgb(255 255 255 / .16); --removed: rgb(236 90 90 / .38); --added: rgb(90 200 110 / .3); color: var(--ink);
+  transition: width .5s var(--ease), height .5s var(--ease), border-radius .4s, --g0 .45s, --g1 .45s, --g2 .45s, --g3 .45s; }
+.shape.open { border-radius: 0 0 26px 26px; }
+.shape :focus-visible { outline-color: #fff; }
+.shape:not(.open) { --ease: cubic-bezier(.4, 0, .2, 1); transition-duration: .34s; }
+.shape::before, .shape::after { content: ""; position: absolute; top: 0; width: 8px; height: 8px; background: radial-gradient(circle at 0 100%, transparent 7.5px, #000 8px); left: -8px; }
+.shape::after { left: auto; right: -8px; scale: -1 1; }
+.content { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; }
+/* The color comes up from the bottom. The top stays as black as the notch, so there is no edge between them. */
+.content::before { content: ""; position: absolute; inset: 0; opacity: 0; transition: opacity .3s;
+  background: linear-gradient(#000 34px, rgb(0 0 0 / .82) 32%, rgb(0 0 0 / .42) 62%, transparent), radial-gradient(75% 60% at 0 100%, var(--g1), transparent), radial-gradient(70% 60% at 100% 100%, var(--g3), transparent), radial-gradient(90% 60% at 50% 100%, var(--g2), transparent), var(--g0); }
+.open .content::before { opacity: 1; transition: opacity .4s .1s; }
+.light { position: absolute; inset: 0; border: 2px solid var(--c); border-top: 0; border-radius: inherit; box-shadow: 0 0 14px var(--c), inset 0 -4px 12px -6px var(--c); opacity: 0; pointer-events: none; }
+.light.on { animation: light 1.25s ease-out; }
+@keyframes light { 0% { opacity: 0; clip-path: inset(0 46% -20px 46%); } 12% { opacity: 1; } 50% { opacity: 1; clip-path: inset(-20px -20px -20px -20px); } 100% { opacity: 0; clip-path: inset(-20px -20px -20px -20px); } }
+.island { position: absolute; top: 0; left: 50%; translate: -50%; width: min(360px, 100vw - 44px); padding: 0 16px 18px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; animation: reveal .4s .1s both; transform-origin: top; }
+@keyframes reveal { from { opacity: 0; scale: .88; filter: blur(8px); } }
+.island .top { height: 30px; display: flex; justify-content: space-between; align-items: center; padding: 0 22px; color: var(--c); }
+.ring { width: 15px; height: 15px; border-radius: 50%; background: conic-gradient(var(--c) var(--left, 100%), #303238 0); mask: radial-gradient(circle, transparent 4.5px, #000 5px); }
+.name { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 650; }
+.name::before, .others button::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
+.island .well .short { display: none; } .island .well .full, .island .well:not(.more) .short { display: block; }
+.island .foot { flex-wrap: wrap; }
+.island .from { flex: 1 0 100%; }
+.island .act { flex: 1; height: 32px; border-radius: 16px; }
+.others { display: flex; gap: 14px; }
+.others button { display: flex; align-items: center; gap: 6px; padding: 0; font-size: 11px; color: var(--quiet); }
+.others button:hover { color: var(--ink); }
+.at-notch .slot { display: none; }
+.at-notch .log { margin-bottom: 14px; }
+.switch { display: flex; gap: 4px; margin: 16px 0 0; padding: 3px; border: 0; border-radius: 10px; background: color-mix(in srgb, var(--desk-ink) 14%, transparent); }
+.switch label { position: relative; padding: 5px 18px; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; }
+.switch label:has(:checked) { background: var(--body); color: var(--ink); }
+.switch label:has(:focus-visible) { outline: 3px solid var(--cobalt); outline-offset: 2px; }
+.switch input { position: absolute; opacity: 0; pointer-events: none; }
+.log { width: 100%; height: 178px; overflow: auto; margin: 0 0 22px; padding: 16px 18px; background: #1a1d23; color: #dfe3ea; border-radius: 11px; font: 13px/1.65 var(--mono); list-style: none; box-shadow: 0 10px 30px rgb(10 16 26 / .28); }
 .log b { font-weight: 600; }
 .log .muted { color: #9aa2af; }
 .slot { width: 340px; max-width: 100%; min-height: 172px; display: flex; flex-direction: column; justify-content: flex-end; }
+.screen .dock { --body: #f7f8fa; --desk-ink: #18202b; }
 .dock { display: flex; gap: 9px; margin-top: 14px; padding: 9px 11px; border-radius: 20px; background: color-mix(in srgb, var(--body) 45%, transparent); }
 .hint { font-size: 14px; margin: 14px 0 0; }
 .dock i { width: 42px; height: 42px; border-radius: 11px; background: color-mix(in srgb, var(--desk-ink) 24%, transparent); }
@@ -68,7 +114,7 @@ h1 { font-size: clamp(2.5rem, 5.2vw, 4.1rem); line-height: 1.02; letter-spacing:
 button.tab:hover { height: 22px; }
 .time { height: 3px; background: color-mix(in srgb, var(--c) 28%, var(--body)); border-top-right-radius: 9px; overflow: hidden; }
 .time span { display: block; height: 100%; background: var(--c); }
-.inside { background: var(--body); border-radius: 0 0 13px 13px; padding: 8px 12px 10px; display: grid; gap: 8px; }
+.inside { background: var(--body); border-radius: 0 0 13px 13px; padding: 8px 12px 10px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .head { display: flex; gap: 10px; justify-content: space-between; align-items: baseline; font-size: 13px; line-height: 1.3; font-weight: 600; }
 .head small { font-size: 11px; font-weight: 400; color: var(--quiet); white-space: nowrap; }
 .well { margin: 0; padding: 7px; border-radius: 8px; background: var(--well); font-size: 11.5px; line-height: 1.35; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 260px; overflow: auto; }
@@ -83,6 +129,14 @@ button.tab:hover { height: 22px; }
 .act { height: 26px; padding: 0 12px; border-radius: 7px; background: var(--well); font-size: 12px; font-weight: 600; white-space: nowrap; }
 .act.main { background: var(--ink); color: var(--body); }
 .act:disabled { opacity: .4; cursor: default; }
+.finished { cursor: pointer; }
+.finished .well { font: 12px/1.4 var(--sans); }
+.finished { --done: #1c8246; --on-done: #fff; }
+.shape .finished, .light.done { --done: #5fd38a; --on-done: #000; }
+.finished .head span::before { content: "✓"; display: inline-block; width: 15px; margin-right: 6px; border-radius: 50%; background: var(--done); color: var(--on-done); font: 700 10px/15px var(--sans); text-align: center; vertical-align: 1px; }
+.finished .top > :first-child { color: var(--done); }
+.light.done { --c: var(--done); }
+.log .opened { margin-inline: -8px; padding-inline: 8px; border-radius: 6px; background: #343a46; }
 .act:active { opacity: .6; }
 .choices { border-radius: 8px; background: var(--well); overflow: hidden; }
 .choices button { display: block; width: 100%; text-align: left; padding: 6px 10px; font-size: 12px; line-height: 1.35; font-weight: 600; border-bottom: 1px solid var(--line); }
@@ -92,11 +146,42 @@ button.tab:hover { height: 22px; }
 .choices small { display: block; font-size: 11px; font-weight: 400; color: var(--quiet); }
 .choices .own { font-weight: 400; color: var(--quiet); }
 .choices input { width: 100%; border: 2px solid var(--c); border-radius: 0 0 8px 8px; background: var(--body); padding: 5px 8px; font-size: 12px; outline: 0; }
-.done { text-align: center; padding-bottom: 20px; }
+.done { text-align: center; padding-bottom: 20px; color: #18202b; }
 .done p { margin: 0 0 12px; }
 
+/* The notch */
+.part { padding-top: 104px; }
+.part > h2, .notch h2 { font-size: clamp(1.9rem, 3.6vw, 2.7rem); line-height: 1.08; letter-spacing: -.03em; margin: 0 0 14px; text-wrap: balance; }
+.part p { max-width: 58ch; margin: 0; }
+.notch { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 4fr); gap: 44px; align-items: center; }
+.notch figure { margin: 0; }
+.notch video { display: block; width: 100%; height: auto; aspect-ratio: 72 / 34; border-radius: 16px 16px 6px 6px; background: #000; }
+.replay { margin-top: 12px; padding: 7px 14px; border-radius: 8px; font-size: 14px; font-weight: 600; box-shadow: inset 0 0 0 1.5px currentColor; }
+.menu { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
+.menu img { display: block; width: 380px; max-width: 100%; height: auto; margin-inline: auto; border-radius: 14px; box-shadow: 0 14px 40px rgb(10 16 26 / .28); }
+.places { margin: 24px 0 0; }
+.places dt { font-weight: 650; }
+.places dd { margin: 0 0 12px; }
+
+/* The designs: names at the left, the real cards at the right */
+.picker { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 28px; align-items: start; margin-top: 32px; }
+.names { border: 0; margin: 0; padding: 0; min-width: 0; }
+.names label { position: relative; display: block; padding: 3px 0 3px 18px; font-size: 1.45rem; line-height: 1.35; letter-spacing: -.02em; cursor: pointer; color: color-mix(in srgb, var(--desk-ink) 74%, var(--desk)); }
+.names label:hover { color: var(--desk-ink); }
+.names label:has(:checked) { color: var(--desk-ink); font-weight: 700; }
+.names label:has(:checked)::before { content: ""; position: absolute; left: 0; top: .72em; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.names label:has(:focus-visible) { outline: 3px solid var(--cobalt); outline-offset: 1px; border-radius: 6px; }
+.names input { position: absolute; opacity: 0; pointer-events: none; }
+.preview { min-height: 470px; }
+.preview .about { min-height: 3.2em; margin-left: 18px; }
+.preview .cards { display: flex; align-items: flex-end; }
+.preview .cards.wide { flex-direction: column; align-items: flex-start; }
+.preview picture { min-width: 0; }
+.preview img { display: block; max-width: 100%; height: auto; }
+.note { font-size: 14px; }
+
 /* One large folder for the details */
-.folder { padding-block: 72px 32px; }
+.folder { padding-block: 96px 32px; }
 .folder [role=tablist] { display: flex; align-items: flex-end; gap: 6px; }
 .folder [role=tab] { padding: 8px 20px; border-radius: 12px 12px 0 0; background: var(--c); color: #fff; font-weight: 600; }
 .folder [role=tab][aria-selected=true] { padding-block: 12px; }
@@ -104,6 +189,9 @@ button.tab:hover { height: 22px; }
 .folder h2 { font-size: 1.6rem; letter-spacing: -.02em; line-height: 1.2; margin: 0 0 16px; }
 .folder p, .folder li { max-width: 66ch; }
 .folder ul, .folder ol { padding-left: 1.2em; margin: 0; }
+.folder .steps { margin-top: 16px; }
+.folder table { border-collapse: collapse; margin: 14px 0 18px; }
+.folder th, .folder td { text-align: left; padding: 7px 32px 7px 0; border-bottom: 1px solid var(--line); }
 .folder li { margin-bottom: 10px; }
 .folder [role=tabpanel] a { color: inherit; }
 .folder pre { background: var(--well); padding: 14px 16px; border-radius: 9px; overflow: auto; font-size: 13.5px; line-height: 1.5; margin: 10px 0 16px; }
@@ -112,10 +200,23 @@ button.tab:hover { height: 22px; }
 @media (max-width: 820px) {
   .desk { grid-template-columns: minmax(0, 1fr); gap: 36px; padding-top: 44px; }
   .intro { padding-bottom: 0; }
-  .stage { min-height: 520px; }
+  .screen { padding-inline: 8px; }
+  .menubar span:not(:last-child) { display: none; }
+  .part { padding-top: 76px; }
+  .notch, .menu, .picker { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  .names { display: flex; flex-wrap: wrap; gap: 2px 18px; }
+  .names label { font-size: 1.1rem; padding-block: 5px; }
+  .preview { min-height: 660px; }
+  .preview .about { margin-left: 0; }
+  .preview .cards { flex-direction: column; align-items: flex-start; }
   .folder [role=tab] { padding-inline: 13px; font-size: 14px; }
 }
-@media (prefers-reduced-motion: reduce) { .card { animation: none; } }
+@media (max-width: 480px) {
+  .screen { height: 665px; }
+  /* The open card is as wide as the screen. */
+  .shape.open::before, .shape.open::after { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .card, .island, .light.on { animation: none; } .shape { transition: none; } }
 </style>
 </head>
 <body>
@@ -123,38 +224,132 @@ button.tab:hover { height: 22px; }
 <main>
   <section class="wrap desk">
     <div class="intro">
-      <h1>Answer Claude Code from your Dock</h1>
-      <p>When an agent needs a yes, a small folder opens above your Dock. You see the project and the command, and you click Allow or Deny. Then you go back to your work.</p>
+      <h1>Answer Claude Code from the notch or the Dock</h1>
+      <p>When an agent needs a yes, a small card comes out of the notch or opens at your Dock. You see the project and the command, and you click Allow or Deny. Then you go back to your work. If you want, a card also tells you when Claude finishes.</p>
       <div class="links">
         <a href="https://github.com/gitSambhal/agentdock/releases/latest/download/AgentDock.dmg">Download for Mac</a>
         <a href="#install" data-open="install">How to install</a>
       </div>
-      <p class="needs">Free, for macOS 15 or later, Apple silicon and Intel. <a href="https://github.com/gitSambhal/agentdock">See the source on GitHub</a></p>
+      <p class="needs">Version 1.1.0. Free, for macOS 15 or later, Apple silicon and Intel. <a href="https://github.com/gitSambhal/agentdock/releases">See what is new</a>. <a href="https://github.com/gitSambhal/agentdock">See the source on GitHub</a></p>
     </div>
     <div class="stage" aria-label="Live demo">
-      <ul class="log" id="log" tabindex="0" aria-live="polite" aria-label="Agent sessions"></ul>
-      <div class="slot" id="slot"></div>
-      <div class="dock" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <div class="screen" id="screen">
+        <div class="menubar" aria-hidden="true"><b>Terminal</b><span>Shell</span><span>Edit</span><i></i><span>9:41</span></div>
+        <div class="shape" id="shape"><div class="light"></div><div class="content" id="top-slot"></div></div>
+        <ul class="log" id="log" tabindex="0" aria-live="polite" aria-label="Agent sessions"></ul>
+        <div class="slot" id="dock-slot"></div>
+        <div class="dock" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      </div>
+      <fieldset class="switch" aria-label="Position of the card">
+        <label><input type="radio" name="place" value="notch" checked>Notch</label>
+        <label><input type="radio" name="place" value="dock">Dock</label>
+      </fieldset>
       <p class="hint">This is a live demo. Click the card. Nothing runs on your computer.</p>
     </div>
+  </section>
+
+  <section class="wrap part notch">
+    <figure>
+      <video id="clip" src="notch.mp4" poster="notch.webp" width="1440" height="680" muted playsinline preload="metadata" aria-label="The notch grows into a card with a command. After a click on Allow, the card goes back into the notch."></video>
+      <button class="replay" id="replay">Play the animation</button>
+    </figure>
+    <div>
+      <h2>It can come out of the notch</h2>
+      <p>The notch grows until it holds the card. The top stays black, and the color of the design fades in below it, so the notch and the card are one shape. After your answer, it closes again.</p>
+      <dl class="places">
+        <dt>Notch</dt><dd>On a screen without a notch, the app draws one.</dd>
+        <dt>Beside the Dock</dt><dd>The default. The card goes above the Dock when there is no space beside it.</dd>
+        <dt>Bottom Center</dt><dd>Always in the center, above the Dock.</dd>
+      </dl>
+    </div>
+  </section>
+
+  <section class="wrap part">
+    <h2>Ten designs for the same card</h2>
+    <p>Each design has a light and a dark look, and this page shows the one that your Mac uses.</p>
+    <div class="picker">
+      <fieldset class="names" aria-label="Design">
+        <label><input type="radio" name="design" value="folder" data-about="A folder for the project. The projects that wait are the tabs behind it.">Folder</label>
+        <label><input type="radio" name="design" value="aurora" data-about="Soft light in the color of the project. The light sinks as the time runs out." checked>Aurora</label>
+        <label><input type="radio" name="design" value="liquid" data-about="Apple's Liquid Glass in separate pieces, on macOS 26 or later. Before that, a blur.">Liquid</label>
+        <label><input type="radio" name="design" value="halo" data-about="A plain card with large text. Its bright edge is the countdown.">Halo</label>
+        <label><input type="radio" name="design" value="ticket" data-about="A boarding pass. The seconds and the buttons are on the part that you tear off.">Ticket</label>
+        <label><input type="radio" name="design" value="glass" data-about="The material of the Dock, with two large halves to answer.">Glass</label>
+        <label><input type="radio" name="design" value="line" data-about="One row. The details open above it when you point at it.">Line</label>
+        <label><input type="radio" name="design" value="sentence" data-about="Says what happens in one sentence.">Sentence</label>
+        <label><input type="radio" name="design" value="island" data-about="A small dark pill that opens into a card.">Island</label>
+        <label><input type="radio" name="design" value="rail" data-about="A column of projects. The mark of the visible project empties as the time runs out.">Rail</label>
+      </fieldset>
+      <div class="preview">
+        <p class="about" id="about" aria-live="polite">Soft light in the color of the project. The light sinks as the time runs out.</p>
+        <div class="cards">
+          <picture id="run">
+            <source media="(prefers-color-scheme: dark)" srcset="themes/aurora-run-dark.webp">
+            <img src="themes/aurora-run-light.webp" width="376" height="271" alt="The Aurora design with a command" loading="lazy">
+          </picture>
+          <picture id="ask">
+            <source media="(prefers-color-scheme: dark)" srcset="themes/aurora-ask-dark.webp">
+            <img src="themes/aurora-ask-light.webp" width="376" height="364" alt="The Aurora design with a question" loading="lazy">
+          </picture>
+        </div>
+      </div>
+    </div>
+    <p class="note">These are pictures of the real cards. In the app, Glass and Liquid also show the blurred desktop behind them.</p>
+  </section>
+
+  <section class="wrap part notch menu">
+    <div>
+      <h2>The menu shows your card before you choose</h2>
+      <p>Click the hand icon in the menu bar. A small screen shows your card in its place.</p>
+      <dl class="places">
+        <dt>Point at a design</dt><dd>The small screen shows it. Click the design to use it.</dd>
+        <dt>Select a position</dt><dd>The card on the small screen moves there.</dd>
+        <dt>Click the small screen</dt><dd>A sample card shows on your real screen.</dd>
+        <dt>Look at the hand icon</dt><dd>It is filled while a request waits for you.</dd>
+      </dl>
+    </div>
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="menu-dark.webp">
+      <img src="menu-light.webp" width="380" height="572" alt="The menu: a small screen with the card at the notch, three positions, ten designs and five switches" loading="lazy">
+    </picture>
   </section>
 
   <section class="wrap folder" id="install">
     <div role="tablist" aria-label="About AgentDock">
       <button role="tab" id="t-does" aria-controls="p-does" aria-selected="true" style="--c:var(--cobalt)">What it does</button>
+      <button role="tab" id="t-finished" aria-controls="p-finished" aria-selected="false" tabindex="-1" style="--c:var(--plum)">Finished answers</button>
       <button role="tab" id="t-install" aria-controls="p-install" aria-selected="false" tabindex="-1" style="--c:var(--moss)">Install</button>
       <button role="tab" id="t-limits" aria-controls="p-limits" aria-selected="false" tabindex="-1" style="--c:var(--brick)">Limits</button>
     </div>
     <div role="tabpanel" id="p-does" aria-labelledby="t-does" style="--c:var(--cobalt)">
       <h2>One card for all your sessions</h2>
       <ul>
-        <li>Each project has its own tab and color. Projects that wait show as tabs behind the first one.</li>
+        <li>Each project has its own color. The card also shows the other projects that wait, and a click on one shows its request.</li>
         <li>The card shows the command, the folder, the Git branch, the session title and the app.</li>
-        <li>Point at the card to see the full command or change.</li>
+        <li>Point at the card to see the full command or change. At the notch, the card always shows it.</li>
         <li>Answer multiple-choice questions, or type your own answer.</li>
+        <li>A sound tells you when a request arrives, and a different one when Claude finishes. You can turn the sounds off in the menu.</li>
         <li>AgentDock never answers for you. After 60 seconds without an answer, the normal Claude Code prompt remains.</li>
         <li>The app has no network code. The request goes through a local socket that only your macOS user can open.</li>
       </ul>
+    </div>
+    <div role="tabpanel" id="p-finished" aria-labelledby="t-finished" style="--c:var(--plum)" hidden>
+      <h2>Go to the session when Claude finishes</h2>
+      <p>This option is off at first. When it is on, a card shows the first line of each finished answer for 20 seconds, with a green check. At the notch, the light along the edge is green too. Click the card to open its session. A request that waits for you always comes first.</p>
+      <ol class="steps">
+        <li>Click the hand icon in the menu bar and turn on <strong>Show when Claude finishes</strong>.</li>
+        <li>Click <strong>Copy hook</strong>, and add the hook to <code>hooks</code> in your <a href="https://code.claude.com/docs/en/settings">Claude Code user settings</a>.</li>
+      </ol>
+      <table>
+        <tr><th scope="col">Session in</th><th scope="col">A click opens</th></tr>
+        <tr><td>Claude desktop app</td><td>The session</td></tr>
+        <tr><td>iTerm</td><td>The iTerm session</td></tr>
+        <tr><td>Rex</td><td>The pane</td></tr>
+        <tr><td>Terminal</td><td>The tab</td></tr>
+        <tr><td>VS Code</td><td>The window of the folder</td></tr>
+        <tr><td>Other apps</td><td>The app</td></tr>
+      </table>
+      <p class="note">For Rex and Terminal, macOS asks one time if AgentDock can control the app. The link into the Claude desktop app is not documented. If it changes, the click only brings the app to the front.</p>
     </div>
     <div role="tabpanel" id="p-install" aria-labelledby="t-install" style="--c:var(--moss)" hidden>
       <h2>Install it in three steps</h2>
@@ -179,6 +374,7 @@ button.tab:hover { height: 22px; }
 }</pre>
         </li>
       </ol>
+      <p>To check your installation, <a href="test.html">test each card with a prompt</a>.</p>
       <p>To build it yourself, get the source from GitHub and run <code>./build.sh install</code>. You need Xcode.</p>
     </div>
     <div role="tabpanel" id="p-limits" aria-labelledby="t-limits" style="--c:var(--brick)" hidden>
@@ -187,12 +383,12 @@ button.tab:hover { height: 22px; }
         <li>You approve plans in the session, because you must read them first. Questions with previews stay there too.</li>
         <li>If you approve a long command in the terminal, the card can stay for up to 60 seconds.</li>
         <li>In auto mode, Claude Code asks for few permissions, so you see few cards.</li>
-        <li>The card sits above the Dock, or beside it when there is space. macOS does not let an app put buttons inside the Dock.</li>
+        <li>macOS does not let an app put buttons inside the Dock, so the card sits near the Dock or at the notch.</li>
       </ul>
     </div>
   </section>
 </main>
-<footer class="wrap">Suhail Akhtar's AgentDock is made by <a href="https://github.com/gitSambhal">Suhail Akhtar</a>. The demo uses sample data.</footer>
+<footer class="wrap">Suhail Akhtar's AgentDock is made by <a href="https://github.com/gitSambhal">Suhail Akhtar</a>. The demo uses sample data. <a href="test.html">Test your cards</a></footer>
 
 <script>
 const SECONDS = 60;
@@ -208,8 +404,25 @@ const REQUESTS = [
     options: [["Postgres (Recommended)", "The team already runs it."], ["SQLite", "One file, no server."]],
     waits: "has a question about the database" },
 ];
-const slot = document.getElementById("slot"), log = document.getElementById("log");
-let queue, deadline, typing;
+// Shows after the last request.
+const FINISHED = { project: "harbor", ask: "Claude finished", session: "Fix the checkout tests", branch: "fix/checkout", app: "Claude app",
+  short: "The checkout tests pass now. I corrected the price rounding in two files.", finished: true, seconds: 20 };
+// The light behind the card at the notch: deep, left, middle, right.
+const GLOW = {
+  harbor: ["#10184e", "#3192ad", "#385bc7", "#5c34ba"],
+  website: ["#401b11", "#8e2e59", "#a43f35", "#997332"],
+  "api-server": ["#162a12", "#565e2d", "#446c34", "#30653d"],
+};
+// Lighter colors for the icons at the notch.
+const LIGHT = { harbor: "#7d9bff", website: "#ec8478", "api-server": "#8cc078" };
+const HAND = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 11V4.8a1.4 1.4 0 0 1 2.8 0V10h.6V3.2a1.4 1.4 0 0 1 2.8 0V10h.6V4.8a1.4 1.4 0 0 1 2.8 0v9.7c0 4.5-2.700 7.5-6.500 7.5-3 0-4.700-1.400-6-3.900L3 13.600c-.8-1.600 1.200-2.700 2.200-1.400L8 15.400z"/></svg>';
+const CHECK = '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="currentColor"/><path fill="none" stroke="#000" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M7.500 12.500l3 3 6-6.500"/></svg>';
+const ASK = '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M5 3h14a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-7l-5 4.5V17H5a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3z"/><path fill="none" stroke="#000" stroke-width="2" stroke-linecap="round" d="M9.5 8.200a2.5 2.5 0 1 1 3.400 2.300c-.7.3-.9.700-.9 1.300M12 14.300v.1"/></svg>';
+const log = document.getElementById("log"), desktop = document.getElementById("screen"), shape = document.getElementById("shape");
+const topSlot = document.getElementById("top-slot"), dockSlot = document.getElementById("dock-slot");
+// The place where the card shows.
+let slot = topSlot;
+let isLast, queue, deadline, typing, fresh;
 
 function el(tag, props = {}, ...children) {
   const node = Object.assign(document.createElement(tag), props);
@@ -224,34 +437,56 @@ function say(project, text, muted) {
 function start(focus) {
   log.replaceChildren();
   queue = [...REQUESTS];
+  isLast = false;
   queue.forEach(r => say(r.project, r.waits, true));
   show(focus);
 }
 function finish(text) {
   say(queue[0].project, text);
+  next(true);
+}
+function next(focus) {
   queue.shift();
-  show(true);
+  if (!queue.length && !isLast) {
+    isLast = true;
+    queue.push(FINISHED);
+    say(FINISHED.project, "finished its answer", true);
+  }
+  show(focus);
+}
+function openSession() {
+  finish("you are now in this session");
+  log.lastElementChild.classList.add("opened");
+}
+/* A click on the card opens the session. The buttons on the card still work. */
+function opens(card, r) {
+  if (!r.finished) return;
+  card.classList.add("finished");
+  card.onclick = e => { if (!e.target.closest("button")) openSession(); };
 }
 function show(focus) {
   typing = false;
-  deadline = Date.now() + SECONDS * 1000;
+  fresh = true;
+  deadline = Date.now() + (queue[0]?.seconds ?? SECONDS) * 1000;
   render();
   // A keyboard user must not lose the position when the card changes.
-  if (focus) slot.querySelector(".act, .choices button")?.focus({ preventScroll: true });
+  if (focus) (queue.length ? slot : dockSlot).querySelector(".act, .choices button")?.focus({ preventScroll: true });
 }
 function render() {
+  const atNotch = slot === topSlot;
+  desktop.classList.toggle("at-notch", atNotch && queue.length > 0);
   if (!queue.length) {
+    close();
     const again = el("button", { className: "act main", textContent: "Start the demo again", onclick: () => start(true) });
-    slot.replaceChildren(el("div", { className: "done" }, el("p", { textContent: "No agent waits for you, so the card is gone." }), again));
+    dockSlot.replaceChildren(el("div", { className: "done" }, el("p", { textContent: "No agent waits for you, so the card is gone." }), again));
     return;
   }
+  if (atNotch) return renderNotch(queue[0]);
+  close();
   const r = queue[0];
   const tabs = el("div", { className: "tabs" }, el("span", { className: "tab front", textContent: r.project }));
   queue.slice(1).forEach(other => {
-    const tab = el("button", { className: "tab", textContent: other.project, onclick: () => {
-      queue = [other, ...queue.filter(q => q !== other)];
-      show(true);
-    } });
+    const tab = el("button", { className: "tab", textContent: other.project, onclick: () => bring(other) });
     tab.style.setProperty("--c", COLORS[other.project]);
     tab.setAttribute("aria-label", "Show the request from " + other.project);
     tabs.append(tab);
@@ -261,8 +496,53 @@ function render() {
     r.options ? choices(r) : well(r), foot(r));
   const card = el("div", { className: "card" }, tabs, el("div", { className: "time" }, el("span")), inside);
   card.style.setProperty("--c", COLORS[r.project]);
+  opens(card, r);
   slot.replaceChildren(card);
   tick();
+}
+function close() {
+  shape.classList.remove("open");
+  shape.style.width = shape.style.height = "";
+  topSlot.replaceChildren();
+}
+/* The black shape stays, and only its size and its content change. */
+function renderNotch(r) {
+  dockSlot.replaceChildren();
+  const icon = el("span"), others = el("div", { className: "others" });
+  icon.innerHTML = r.finished ? CHECK : r.options ? ASK : HAND;
+  queue.slice(1).forEach(other => {
+    const button = el("button", { textContent: other.project, onclick: () => bring(other) });
+    button.style.setProperty("--c", LIGHT[other.project]);
+    button.setAttribute("aria-label", "Show the request from " + other.project);
+    others.append(button);
+  });
+  const card = el("div", { className: "island" },
+    el("div", { className: "top" }, icon, el("span", { className: "ring" })),
+    el("div", { className: "name", textContent: r.project }),
+    el("div", { className: "head" }, el("span", { textContent: r.ask }), el("small", { textContent: r.app })),
+    r.options ? choices(r) : well(r), foot(r));
+  if (queue.length > 1) card.append(others);
+  opens(card, r);
+  if (!fresh) card.style.animation = "none";
+  topSlot.replaceChildren(card);
+  shape.style.setProperty("--c", LIGHT[r.project]);
+  GLOW[r.project].forEach((color, i) => shape.style.setProperty("--g" + i, color));
+  shape.classList.add("open");
+  shape.style.width = card.offsetWidth + "px";
+  shape.style.height = card.offsetHeight + "px";
+  if (fresh) {
+    const light = shape.querySelector(".light");
+    light.classList.remove("on");
+    light.classList.toggle("done", !!r.finished);
+    light.offsetWidth; // Starts the animation again.
+    light.classList.add("on");
+  }
+  fresh = false;
+  tick();
+}
+function bring(request) {
+  queue = [request, ...queue.filter(q => q !== request)];
+  show(true);
 }
 function well(r) {
   const box = el("pre", { className: "well" + (r.change ? " more" : "") }, el("span", { className: "short", textContent: r.short }));
@@ -303,24 +583,66 @@ function foot(r) {
   if (r.options) {
     row.append(button("Answer in session", false, () => finish("waits for your answer in the session")));
     if (typing) row.append(button("Send", true, send, true));
+  } else if (r.finished) {
+    row.append(button("Close", false, () => finish("you closed the card")), button("Open session", true, openSession));
   } else {
     row.append(button("Deny", false, () => finish("denied. Claude " + r.deny)), button("Allow", true, () => finish("allowed. Claude " + r.allow)));
   }
   return row;
 }
 function tick() {
-  const bar = slot.querySelector(".time span");
-  if (!bar) return;
-  const left = (deadline - Date.now()) / (SECONDS * 1000);
+  if (!queue.length) return;
+  const left = (deadline - Date.now()) / ((queue[0].seconds ?? SECONDS) * 1000);
   if (left <= 0) {
-    say(queue[0].project, "no answer in 60 seconds, so the normal prompt remains");
-    queue.shift();
-    return show(false);
+    say(queue[0].project, queue[0].finished ? "the card closed after 20 seconds" : "no answer in 60 seconds, so the normal prompt remains");
+    return next(false);
   }
-  bar.style.width = left * 100 + "%";
+  const bar = slot.querySelector(".time span");
+  if (bar) bar.style.width = left * 100 + "%";
+  shape.style.setProperty("--left", left * 100 + "%");
 }
+document.querySelectorAll("[name=place]").forEach(input => {
+  const move = () => { slot = input.value === "notch" ? topSlot : dockSlot; };
+  input.onchange = () => { move(); if (queue.length) show(false); else start(false); };
+  if (input.checked) move();
+});
 setInterval(tick, 250);
 start(false);
+
+// The size of each picture in points: command, then question.
+const SIZES = {
+  folder: [376, 169, 376, 272], aurora: [376, 271, 376, 364], liquid: [376, 229, 376, 337], halo: [376, 194, 376, 324],
+  ticket: [476, 188, 476, 301], glass: [352, 215, 352, 320], line: [596, 84, 596, 309], sentence: [436, 214, 436, 345],
+  island: [396, 254, 396, 339], rail: [446, 176, 446, 260],
+};
+document.querySelectorAll("[name=design]").forEach(input => {
+  const show = () => {
+    const name = input.value, title = input.parentElement.textContent.trim();
+    document.getElementById("about").textContent = input.dataset.about;
+    document.querySelector(".cards").classList.toggle("wide", name === "line");
+    [["run", "a command", 0], ["ask", "a question", 2]].forEach(([kind, what, at]) => {
+      const picture = document.getElementById(kind), img = picture.querySelector("img");
+      picture.querySelector("source").srcset = `themes/${name}-${kind}-dark.webp`;
+      img.src = `themes/${name}-${kind}-light.webp`;
+      [img.width, img.height] = SIZES[name].slice(at, at + 2);
+      img.alt = `The ${title} design with ${what}`;
+    });
+  };
+  input.onchange = show;
+  // The browser can keep the last choice after a reload.
+  if (input.checked) show();
+});
+
+const clip = document.getElementById("clip"), replay = document.getElementById("replay");
+const play = () => { clip.currentTime = 0; clip.play().catch(() => {}); };
+replay.onclick = play;
+clip.onended = () => { replay.textContent = "Play again"; };
+if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  const seen = new IntersectionObserver(([entry]) => {
+    if (entry.isIntersecting) { seen.disconnect(); play(); }
+  }, { threshold: .6 });
+  seen.observe(clip);
+}
 
 const tabs = [...document.querySelectorAll("[role=tab]")];
 function open(tab, focus) {

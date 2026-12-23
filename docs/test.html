@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Test your cards: Suhail Akhtar's AgentDock</title>
+<meta name="description" content="Prompts for Claude Code that open each type of AgentDock card, with the result that you must see.">
+<style>
+:root {
+  color-scheme: light dark;
+  --desk: #b9c6d6; --desk-ink: #18202b;
+  --body: #f7f8fa; --ink: #1b1e24; --quiet: #5b606a; --well: #e7e9ec; --line: #d4d7dc;
+  --cobalt: #3d63d8; --brick: #b2453a; --moss: #4a7538; --plum: #8b4a9c;
+  --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --desk: #343e4d; --desk-ink: #eef2f7; --body: #23262d; --ink: #f1f3f6; --quiet: #abb0b9; --well: #32353c; --line: #454951; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--desk); color: var(--desk-ink); font: 16px/1.55 var(--sans); }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; border: 0; background: none; }
+:focus-visible { outline: 3px solid var(--cobalt); outline-offset: 2px; }
+code, pre { font-family: var(--mono); }
+a { color: inherit; }
+.wrap { width: min(820px, 100% - 40px); margin-inline: auto; }
+.brand { padding-top: 24px; font-weight: 650; }
+h1 { font-size: clamp(2.2rem, 5vw, 3.4rem); line-height: 1.04; letter-spacing: -.035em; margin: 48px 0 16px; text-wrap: balance; }
+.lead { font-size: 1.125rem; max-width: 52ch; margin: 0; }
+.progress { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-top: 28px; padding-block: 10px; background: var(--desk); font-weight: 600; }
+.progress button { padding: 5px 12px; border-radius: 8px; font-size: 14px; font-weight: 600; box-shadow: inset 0 0 0 1.5px currentColor; }
+
+/* One folder for each group, with the tab in the color of the group */
+.group { margin-top: 32px; scroll-margin-top: 60px; }
+.group h2 { display: inline-block; margin: 0; padding: 8px 20px; border-radius: 12px 12px 0 0; background: var(--c); color: #fff; font-size: 1rem; line-height: 1.4; }
+.sheet { background: var(--body); color: var(--ink); border-top: 5px solid var(--c); border-radius: 0 14px 18px 18px; padding: 8px clamp(18px, 4vw, 36px); }
+.test { padding-block: 22px; border-bottom: 1px solid var(--line); }
+.test:last-child { border: 0; }
+.test h3 { margin: 0; font-size: 1.1rem; line-height: 1.35; letter-spacing: -.01em; }
+.test label { display: flex; gap: 11px; align-items: flex-start; cursor: pointer; }
+.test input { flex: none; width: 18px; height: 18px; margin: 3px 0 0; accent-color: var(--c); }
+.test p { margin: 10px 0 0; max-width: 64ch; }
+.test:has(:checked) h3 { color: var(--quiet); }
+.prompt { position: relative; margin-top: 12px; }
+.prompt pre { margin: 0; padding: 12px 92px 12px 14px; border-radius: 9px; background: var(--well); font-size: 13.5px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.prompt button { position: absolute; top: 7px; right: 7px; min-width: 74px; padding: 4px 12px; border-radius: 7px; background: var(--ink); color: var(--body); font-size: 13px; font-weight: 600; }
+.sheet p code { background: var(--well); padding: 1px 5px; border-radius: 5px; font-size: .88em; }
+footer { padding-block: 48px 40px; font-size: 14px; }
+</style>
+</head>
+<body>
+<header class="wrap brand"><a href="./">Suhail Akhtar's AgentDock</a></header>
+<main class="wrap">
+  <h1>Test each card with a prompt</h1>
+  <p class="lead">Copy a prompt, paste it into Claude Code, and compare the card with the text here. The prompts use only empty test folders.</p>
+  <div class="progress"><span id="count" role="status"></span><button id="reset">Clear all marks</button></div>
+
+  <section class="group" style="--c:var(--cobalt)">
+    <h2>Before you start</h2>
+    <div class="sheet">
+      <div class="test"><h3>Start a session in an empty folder</h3>
+        <p>Run this in a terminal. In the default mode, Claude asks before each command. In auto mode, or for commands that you already allow, no card opens.</p>
+        <div class="prompt"><pre>mkdir -p ~/agentdock-test &amp;&amp; cd ~/agentdock-test &amp;&amp; claude --permission-mode default</pre></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="group" style="--c:var(--moss)">
+    <h2>Commands and changes</h2>
+    <div class="sheet">
+      <div class="test" data-test="command"><h3>Short command</h3>
+        <div class="prompt"><pre>Run this exact Bash command: touch one.txt</pre></div>
+        <p>A sound plays when the card opens. Click <strong>Allow</strong>. The card closes, and Claude continues.</p></div>
+      <div class="test" data-test="deny"><h3>Command with three lines</h3>
+        <div class="prompt"><pre>Run this as one Bash command with three lines: touch a.txt, then touch b.txt, then touch c.txt. If I deny it, stop and do not try again.</pre></div>
+        <p>The card at the notch shows all three lines. At the Dock, point at the card to see them. Click <strong>Deny</strong>. Claude does not make the files.</p></div>
+      <div class="test" data-test="write"><h3>New file</h3>
+        <div class="prompt"><pre>Use the Write tool to create price.ts with this line: const currency = "USD"</pre></div>
+        <p>The card shows the name and the text of the file. Click <strong>Allow</strong>, because the next test changes this file.</p></div>
+      <div class="test" data-test="edit"><h3>Change in a file</h3>
+        <div class="prompt"><pre>Use the Edit tool to change "USD" to "EUR" in price.ts</pre></div>
+        <p>The removed line is red and starts with a minus sign. The added line is green and starts with a plus sign.</p></div>
+    </div>
+  </section>
+
+  <section class="group" style="--c:var(--brick)">
+    <h2>Questions</h2>
+    <div class="sheet">
+      <div class="test" data-test="single"><h3>One answer</h3>
+        <div class="prompt"><pre>Use AskUserQuestion to ask me which database to use: Postgres or SQLite. Give each option a short description. Do nothing else.</pre></div>
+        <p>Click an option. Then paste the prompt again, click <strong>Type your own answer</strong>, and press Return after your text.</p></div>
+      <div class="test" data-test="multiple"><h3>More than one answer</h3>
+        <div class="prompt"><pre>Use AskUserQuestion with multiSelect on to ask me which checks to run: lint, tests, types or build. Do nothing else.</pre></div>
+        <p>Select two options and click <strong>Send</strong>. Claude gets both.</p></div>
+      <div class="test" data-test="series"><h3>Three questions</h3>
+        <div class="prompt"><pre>Use one AskUserQuestion call with three questions: a color, a size and a shape. Give three options for each. Do nothing else.</pre></div>
+        <p>The card shows "1 of 3", then "2 of 3" and "3 of 3". It closes after the last answer.</p></div>
+    </div>
+  </section>
+
+  <section class="group" style="--c:var(--plum)">
+    <h2>Time and finished answers</h2>
+    <div class="sheet">
+      <div class="test" data-test="timeout"><h3>No answer</h3>
+        <div class="prompt"><pre>Run this exact Bash command: touch late.txt</pre></div>
+        <p>Do not click. After 60 seconds the card closes, and the question stays in the session.</p></div>
+      <div class="test" data-test="seconds"><h3>Seconds in the ring</h3>
+        <div class="prompt"><pre>Run this exact Bash command: touch ring.txt</pre></div>
+        <p>First, turn on <strong>Show seconds in the time ring</strong> in the menu. The number in the ring goes down. The ring shows at the notch, and in Liquid and Island.</p></div>
+      <div class="test" data-test="finished"><h3>Claude finished</h3>
+        <div class="prompt"><pre>Explain in two sentences what a notch is. Do not use tools.</pre></div>
+        <p>First, turn on <strong>Show when Claude finishes</strong> in the menu. This card also needs the <code>Stop</code> hook. A different sound plays, and a card with a green check shows for 20 seconds. Click it to go to the session.</p></div>
+    </div>
+  </section>
+
+  <section class="group" style="--c:var(--cobalt)">
+    <h2>Two projects</h2>
+    <div class="sheet">
+      <div class="test"><h3>Start a second session</h3>
+        <p>Run this in another terminal tab. Keep the first session open.</p>
+        <div class="prompt"><pre>mkdir -p ~/agentdock-test-2 &amp;&amp; cd ~/agentdock-test-2 &amp;&amp; claude --permission-mode default</pre></div></div>
+      <div class="test" data-test="projects"><h3>Change from one project to the other</h3>
+        <div class="prompt"><pre>Run this exact Bash command: touch two.txt</pre></div>
+        <p>Paste this in both sessions, one immediately after the other. The card shows the other project. Click it, and the card changes to that project. In the Rail design, the two marks are "Ag" and "A2".</p></div>
+      <div class="test" data-test="designs"><h3>Other designs and positions</h3>
+        <div class="prompt"><pre>Run this exact Bash command: touch design.txt</pre></div>
+        <p>Select another design or position in the menu, and paste the prompt again. If the file already exists, use a new file name.</p></div>
+    </div>
+  </section>
+</main>
+<footer class="wrap">When you finish, you can delete the folders <code>agentdock-test</code> and <code>agentdock-test-2</code> from your home folder. If a card does not open, <a href="./#install">check the hook</a>. If something looks wrong, <a href="https://github.com/gitSambhal/agentdock/issues">tell us on GitHub</a>.</footer>
+
+<script>
+const KEY = "agentdock-tests";
+// Some browsers block the storage for a local file. The page also works without it.
+let done = [];
+try { done = JSON.parse(localStorage.getItem(KEY)) || []; } catch {}
+const boxes = [...document.querySelectorAll("[data-test]")].map(test => {
+  const title = test.querySelector("h3"), label = document.createElement("label"), box = document.createElement("input");
+  box.type = "checkbox";
+  box.checked = done.includes(test.dataset.test);
+  box.onchange = update;
+  label.append(box, ...title.childNodes);
+  title.append(label);
+  return box;
+});
+function update() {
+  const names = boxes.filter(b => b.checked).map(b => b.closest("[data-test]").dataset.test);
+  document.getElementById("count").textContent = `${names.length} of ${boxes.length} tests done`;
+  try { localStorage.setItem(KEY, JSON.stringify(names)); } catch {}
+}
+document.getElementById("reset").onclick = () => { boxes.forEach(b => { b.checked = false; }); update(); };
+update();
+
+document.querySelectorAll(".prompt").forEach(prompt => {
+  const text = prompt.querySelector("pre"), button = document.createElement("button");
+  button.textContent = "Copy";
+  button.setAttribute("aria-label", "Copy: " + prompt.closest(".test").querySelector("h3").textContent);
+  button.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(text.textContent);
+      button.textContent = "Copied";
+    } catch {
+      // Some browser panes block the clipboard. The old command works there, and if not, the text is ready for the keyboard.
+      getSelection().selectAllChildren(text);
+      button.textContent = document.execCommand("copy") ? "Copied" : "Press ⌘C";
+    }
+    setTimeout(() => { button.textContent = "Copy"; }, 1800);
+  };
+  prompt.append(button);
+});
+</script>
+</body>
+</html>
