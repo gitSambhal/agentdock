@@ -90,7 +90,12 @@ The link into the Claude desktop app is not documented. If it changes, the click
 
 ## Install
 
-1. [Download AgentDock.dmg](https://github.com/gitSambhal/agentdock/releases/latest/download/AgentDock.dmg), open it, and drag AgentDock to Applications. It works on macOS 15 or later, on Apple silicon and Intel.
+1. [Download AgentDock.dmg](https://github.com/gitSambhal/agentdock/releases/latest/download/AgentDock.dmg), open it, and drag AgentDock to Applications. It works on macOS 15 or later, on Apple silicon and Intel. Or use Homebrew:
+
+   ```bash
+   brew install --cask gitSambhal/tap/agentdock
+   ```
+
 2. Open AgentDock. Apple did not notarize it, so macOS blocks the first start. In System Settings, open Privacy & Security and click **Open Anyway**.
 3. Add this hook to your [Claude Code user settings](https://code.claude.com/docs/en/settings). If the file already has `hooks`, add only the `PermissionRequest` part to it. Keep the 600 second timeout, because the hook must stop after the app does.
 
@@ -120,7 +125,7 @@ To build it yourself, run `./build.sh install`. You need Xcode. `scripts/package
 
 1. Remove the `agentdock-hook` entry from your Claude Code user settings.
 2. Turn off "Start at login" in the menu of the hand icon, then quit AgentDock.
-3. Delete `AgentDock.app` from your Applications folder, and delete `~/Library/Application Support/AgentDock`.
+3. Delete `AgentDock.app` from your Applications folder, and delete `~/Library/Application Support/AgentDock`. If you used Homebrew, run `brew uninstall --zap --cask agentdock` instead.
 
 ## How it works
 

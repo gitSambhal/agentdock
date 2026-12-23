@@ -48,6 +48,8 @@ h1 { font-size: clamp(2.5rem, 5.2vw, 4.1rem); line-height: 1.02; letter-spacing:
 
 .intro .needs { font-size: 14px; margin: 16px 0 0; }
 .needs a { color: inherit; }
+.intro .brew { font-size: 14px; margin: 18px 0 0; }
+.brew code { display: block; width: fit-content; max-width: 100%; margin-top: 6px; padding: 8px 12px; border-radius: 8px; background: color-mix(in srgb, currentColor 10%, transparent); font-size: 13.5px; overflow-wrap: anywhere; user-select: all; }
 
 .stage { display: flex; flex-direction: column; align-items: center; }
 /* Registered colors can change smoothly. */
@@ -230,6 +232,7 @@ button.tab:hover { height: 22px; }
         <a href="https://github.com/gitSambhal/agentdock/releases/latest/download/AgentDock.dmg">Download for Mac</a>
         <a href="#install" data-open="install">How to install</a>
       </div>
+      <p class="brew">Or use Homebrew: <code>brew install --cask gitSambhal/tap/agentdock</code></p>
       <p class="needs">Version 1.1.0. Free, for macOS 15 or later, Apple silicon and Intel. <a href="https://github.com/gitSambhal/agentdock/releases">See what is new</a>. <a href="https://github.com/gitSambhal/agentdock">See the source on GitHub</a></p>
     </div>
     <div class="stage" aria-label="Live demo">
@@ -354,7 +357,7 @@ button.tab:hover { height: 22px; }
     <div role="tabpanel" id="p-install" aria-labelledby="t-install" style="--c:var(--moss)" hidden>
       <h2>Install it in three steps</h2>
       <ol>
-        <li><a href="https://github.com/gitSambhal/agentdock/releases/latest/download/AgentDock.dmg">Download AgentDock.dmg</a>, open it, and drag AgentDock to Applications.</li>
+        <li><a href="https://github.com/gitSambhal/agentdock/releases/latest/download/AgentDock.dmg">Download AgentDock.dmg</a>, open it, and drag AgentDock to Applications. Or run <code>brew install --cask gitSambhal/tap/agentdock</code> in the terminal.</li>
         <li>Open AgentDock. Apple did not notarize it, so macOS blocks the first start. In System Settings, open Privacy &amp; Security and click <strong>Open Anyway</strong>. A hand icon then shows in the menu bar.</li>
         <li>Add this hook to your <a href="https://code.claude.com/docs/en/settings">Claude Code user settings</a>. If the file already has <code>hooks</code>, add only the <code>PermissionRequest</code> part to it.
           <pre>{
