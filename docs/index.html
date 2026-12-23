@@ -244,7 +244,7 @@ button.tab:hover { height: 22px; }
         <label><input type="radio" name="place" value="notch" checked>Notch</label>
         <label><input type="radio" name="place" value="dock">Dock</label>
       </fieldset>
-      <p class="hint">This is a live demo. Click the card. Nothing runs on your computer.</p>
+      <p class="hint">This is a live demo. Click the card. Nothing runs on your computer. The projects shop-app, website and api-server are examples.</p>
     </div>
   </section>
 
@@ -392,9 +392,9 @@ button.tab:hover { height: 22px; }
 
 <script>
 const SECONDS = 60;
-const COLORS = { harbor: "var(--cobalt)", website: "var(--brick)", "api-server": "var(--moss)" };
+const COLORS = { "shop-app": "var(--cobalt)", website: "var(--brick)", "api-server": "var(--moss)" };
 const REQUESTS = [
-  { project: "harbor", ask: "Run this command?", session: "Fix the checkout tests", branch: "fix/checkout", app: "Claude app",
+  { project: "shop-app", ask: "Run this command?", session: "Fix the checkout tests", branch: "fix/checkout", app: "Claude app",
     short: "npm test -- --watch=false", waits: "wants to run npm test",
     allow: "ran npm test, 38 tests passed", deny: "did not run npm test" },
   { project: "website", ask: "Make this edit?", session: "Update the price page", branch: "main", app: "iTerm",
@@ -405,16 +405,16 @@ const REQUESTS = [
     waits: "has a question about the database" },
 ];
 // Shows after the last request.
-const FINISHED = { project: "harbor", ask: "Claude finished", session: "Fix the checkout tests", branch: "fix/checkout", app: "Claude app",
+const FINISHED = { project: "shop-app", ask: "Claude finished", session: "Fix the checkout tests", branch: "fix/checkout", app: "Claude app",
   short: "The checkout tests pass now. I corrected the price rounding in two files.", finished: true, seconds: 20 };
 // The light behind the card at the notch: deep, left, middle, right.
 const GLOW = {
-  harbor: ["#10184e", "#3192ad", "#385bc7", "#5c34ba"],
+  "shop-app": ["#10184e", "#3192ad", "#385bc7", "#5c34ba"],
   website: ["#401b11", "#8e2e59", "#a43f35", "#997332"],
   "api-server": ["#162a12", "#565e2d", "#446c34", "#30653d"],
 };
 // Lighter colors for the icons at the notch.
-const LIGHT = { harbor: "#7d9bff", website: "#ec8478", "api-server": "#8cc078" };
+const LIGHT = { "shop-app": "#7d9bff", website: "#ec8478", "api-server": "#8cc078" };
 const HAND = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 11V4.8a1.4 1.4 0 0 1 2.8 0V10h.6V3.2a1.4 1.4 0 0 1 2.8 0V10h.6V4.8a1.4 1.4 0 0 1 2.8 0v9.7c0 4.5-2.700 7.5-6.500 7.5-3 0-4.700-1.400-6-3.900L3 13.600c-.8-1.600 1.200-2.700 2.200-1.400L8 15.400z"/></svg>';
 const CHECK = '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="currentColor"/><path fill="none" stroke="#000" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M7.500 12.500l3 3 6-6.500"/></svg>';
 const ASK = '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M5 3h14a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-7l-5 4.5V17H5a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3z"/><path fill="none" stroke="#000" stroke-width="2" stroke-linecap="round" d="M9.5 8.200a2.5 2.5 0 1 1 3.400 2.300c-.7.3-.9.700-.9 1.300M12 14.300v.1"/></svg>';
@@ -431,7 +431,8 @@ function el(tag, props = {}, ...children) {
 }
 function say(project, text, muted) {
   const name = el("b", { textContent: project });
-  log.append(el("li", { className: muted ? "muted" : "" }, name, "  " + text));
+  // A muted line says what Claude does. The other lines say what happened to its request.
+  log.append(muted ? el("li", { className: "muted" }, "Claude in ", name, " " + text) : el("li", {}, name, ": " + text));
   log.scrollTop = log.scrollHeight;
 }
 function start(focus) {
