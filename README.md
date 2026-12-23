@@ -19,32 +19,38 @@ A small card at the macOS Dock that shows Claude Code permission requests and qu
 
 ## Install
 
-```bash
-./build.sh install
-```
-
-Then add this entry to `hooks.PermissionRequest` in your Claude Code user settings. Keep the 600 second timeout, because the hook must stop after the app does.
+1. [Download AgentDock.dmg](https://github.com/gitSambhal/agentdock/releases/latest/download/AgentDock.dmg), open it, and drag AgentDock to Applications. It works on macOS 15 or later, on Apple silicon and Intel.
+2. Open AgentDock. Apple did not notarize it, so macOS blocks the first start. In System Settings, open Privacy & Security and click **Open Anyway**.
+3. Add this hook to your [Claude Code user settings](https://code.claude.com/docs/en/settings). If the file already has `hooks`, add only the `PermissionRequest` part to it. Keep the 600 second timeout, because the hook must stop after the app does.
 
 ```json
 {
-  "hooks": [
-    {
-      "type": "command",
-      "command": "~/Applications/AgentDock.app/Contents/MacOS/agentdock-hook",
-      "timeout": 600
-    }
-  ]
+  "hooks": {
+    "PermissionRequest": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$HOME/Library/Application Support/AgentDock/agentdock-hook\"",
+            "timeout": 600
+          }
+        ]
+      }
+    ]
+  }
 }
 ```
+
+To build it yourself, run `./build.sh install`. You need Xcode. `scripts/package.sh` makes the DMG.
 
 ## Remove
 
 1. Remove the `agentdock-hook` entry from your Claude Code user settings.
 2. Turn off "Start at Login" in the menu bar icon, then quit AgentDock.
-3. Delete `~/Applications/AgentDock.app` and `~/Library/Application Support/AgentDock`.
+3. Delete `AgentDock.app` from your Applications folder, and delete `~/Library/Application Support/AgentDock`.
 
 ## How it works
 
-Claude Code runs `agentdock-hook` for each `PermissionRequest` event. The hook sends the request to the app through a Unix socket that only your user can open, and prints the answer.
+At its start, the app copies `agentdock-hook` to `~/Library/Application Support/AgentDock`. Claude Code runs it for each `PermissionRequest` event. The hook sends the request to the app through a Unix socket that only your user can open, and prints the answer.
 
 Run the tests with `swift test`.

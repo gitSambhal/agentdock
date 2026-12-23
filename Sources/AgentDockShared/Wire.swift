@@ -15,9 +15,10 @@ public enum Wire {
     /// Limit for the full life of a request. Shorter than the 600 s hook timeout in settings.json.
     public static let hookTimeout: TimeInterval = 590
 
-    public static var socketPath: String {
-        NSHomeDirectory() + "/Library/Application Support/AgentDock/agent.sock"
-    }
+    public static var folder: String { NSHomeDirectory() + "/Library/Application Support/AgentDock" }
+    public static var socketPath: String { folder + "/agent.sock" }
+    /// The copy of the hook that Claude Code runs. The path is the same wherever the app is.
+    public static var hookPath: String { folder + "/agentdock-hook" }
 
     /// Calls bind or connect with a Unix socket address. Returns false when the path is too long or the call fails.
     public static func withAddress(_ path: String, _ call: (UnsafePointer<sockaddr>, socklen_t) -> Int32) -> Bool {

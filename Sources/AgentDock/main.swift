@@ -34,13 +34,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             alert.runModal()
             return NSApp.terminate(nil)
         }
-        // Start at login is on by default. Later, the menu item decides.
-        if Bundle.main.bundleIdentifier != nil, !UserDefaults.standard.bool(forKey: "loginConfigured") {
+        installHook()
+        // Start at login is on by default. Later, the menu item decides. An app on the disk image must not register.
+        if Bundle.main.bundlePath.contains("/Applications/"), !UserDefaults.standard.bool(forKey: "loginConfigured") {
             do {
                 try SMAppService.mainApp.register()
                 UserDefaults.standard.set(true, forKey: "loginConfigured")
             } catch { NSLog("AgentDock: login item failed: \(error)") }
         }
+    }
+
+    /// Updates the copy of the hook when this version has a different one.
+    private func installHook() {
+        guard let source = Bundle.main.url(forAuxiliaryExecutable: "agentdock-hook"),
+              let data = try? Data(contentsOf: source),
+              data != FileManager.default.contents(atPath: Wire.hookPath) else { return }
+        do {
+            try data.write(to: URL(fileURLWithPath: Wire.hookPath), options: .atomic)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: Wire.hookPath)
+        } catch { NSLog("AgentDock: hook copy failed: \(error)") }
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
