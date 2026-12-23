@@ -1,6 +1,10 @@
-# AgentDock
+# Suhail Akhtar's AgentDock
 
-A small card at the macOS Dock that shows Claude Code permission requests and questions. Click ✓ to allow or ✕ to deny, or click an answer.
+Made by [Suhail Akhtar](https://github.com/gitSambhal). [Try the live demo](https://gitsambhal.github.io/agentdock/).
+
+A small card at the macOS Dock that shows Claude Code permission requests and questions. Click Allow or Deny, or click an answer.
+
+![Two AgentDock cards. The first asks to run npm test in the harbor project. The second asks which database to use.](docs/cards.png)
 
 - The colored tab shows the project. Tabs behind it show other projects that wait, and a click on one shows its request.
 - The card also shows the folder, the Git branch, the session title and the app.

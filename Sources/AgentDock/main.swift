@@ -19,6 +19,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         _ = panel
         let menu = NSMenu()
         menu.delegate = self
+        menu.addItem(NSMenuItem(title: "Suhail Akhtar's AgentDock", action: nil, keyEquivalent: ""))
+        menu.addItem(.separator())
         for item in [pauseItem, loginItem] { item.target = self; menu.addItem(item) }
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Quit AgentDock", action: #selector(NSApplication.terminate), keyEquivalent: "q"))

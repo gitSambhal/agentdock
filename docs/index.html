@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Suhail Akhtar's AgentDock: answer Claude Code from your Dock</title>
+<meta name="description" content="A small macOS card that shows Claude Code permission requests and questions. Try the live demo.">
+<meta property="og:title" content="Suhail Akhtar's AgentDock">
+<meta property="og:description" content="Answer Claude Code from your Dock.">
+<meta property="og:image" content="cards.png">
+<style>
+:root {
+  color-scheme: light dark;
+  --desk: #b9c6d6; --desk-ink: #18202b;
+  --body: #f7f8fa; --ink: #1b1e24; --quiet: #5b606a; --well: #e7e9ec; --line: #d4d7dc;
+  --cobalt: #3d63d8; --brick: #b2453a; --moss: #4a7538;
+  --removed: #f4c9c5; --added: #c9e4c4;
+  --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --desk: #343e4d; --desk-ink: #eef2f7;
+    --body: #23262d; --ink: #f1f3f6; --quiet: #abb0b9; --well: #32353c; --line: #454951;
+    --removed: #5c3437; --added: #34523a;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--desk); color: var(--desk-ink); font: 16px/1.55 var(--sans); }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; border: 0; background: none; }
+:focus-visible { outline: 3px solid var(--cobalt); outline-offset: 2px; }
+code, pre { font-family: var(--mono); }
+.wrap { width: min(1080px, 100% - 40px); margin-inline: auto; }
+
+.brand { padding-top: 24px; font-weight: 650; }
+footer { padding-bottom: 40px; font-size: 14px; }
+footer a { color: inherit; }
+
+/* Desk: the text at the left, the live demo at the right */
+.desk { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 56px; align-items: end; padding-block: 48px 0; }
+.intro { padding-bottom: 130px; }
+h1 { font-size: clamp(2.5rem, 5.2vw, 4.1rem); line-height: 1.02; letter-spacing: -.035em; margin: 0 0 20px; text-wrap: balance; }
+.intro p { font-size: 1.125rem; max-width: 40ch; margin: 0 0 28px; }
+.links { display: flex; flex-wrap: wrap; gap: 12px; }
+.links a { color: var(--body); background: var(--ink); padding: 10px 18px; border-radius: 9px; text-decoration: none; font-weight: 600; }
+.links a + a { color: var(--desk-ink); background: none; box-shadow: inset 0 0 0 1.5px currentColor; }
+
+.stage { min-height: 560px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
+.log { width: 100%; height: 214px; overflow: auto; margin: 0 0 26px; padding: 16px 18px; background: #1a1d23; color: #dfe3ea; border-radius: 11px; font: 13px/1.65 var(--mono); list-style: none; box-shadow: 0 10px 30px rgb(10 16 26 / .28); }
+.log b { font-weight: 600; }
+.log .muted { color: #9aa2af; }
+.slot { width: 340px; max-width: 100%; min-height: 172px; display: flex; flex-direction: column; justify-content: flex-end; }
+.dock { display: flex; gap: 9px; margin-top: 14px; padding: 9px 11px; border-radius: 20px; background: color-mix(in srgb, var(--body) 45%, transparent); }
+.hint { font-size: 14px; margin: 14px 0 0; }
+.dock i { width: 42px; height: 42px; border-radius: 11px; background: color-mix(in srgb, var(--desk-ink) 24%, transparent); }
+.dock i:nth-child(3n + 1) { background: color-mix(in srgb, var(--desk-ink) 38%, transparent); }
+
+/* The card. The sizes are the same as in the app. */
+.card { color: var(--ink); filter: drop-shadow(0 4px 8px rgb(0 0 0 / .28)); animation: up .32s cubic-bezier(.2, .9, .3, 1.15); }
+@keyframes up { from { transform: translateY(14px); opacity: 0; } }
+.tabs { display: flex; align-items: flex-end; }
+.tab { position: relative; height: 19px; padding: 0 12px; font: 600 11px/19px var(--sans); color: #fff; background: var(--c); border-radius: 8px 8px 0 0; margin-left: 7px; max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tab.front { height: 24px; line-height: 24px; font-size: 12px; margin-left: 0; max-width: 160px; }
+button.tab:hover { height: 22px; }
+.time { height: 3px; background: color-mix(in srgb, var(--c) 28%, var(--body)); border-top-right-radius: 9px; overflow: hidden; }
+.time span { display: block; height: 100%; background: var(--c); }
+.inside { background: var(--body); border-radius: 0 0 13px 13px; padding: 8px 12px 10px; display: grid; gap: 8px; }
+.head { display: flex; gap: 10px; justify-content: space-between; align-items: baseline; font-size: 13px; line-height: 1.3; font-weight: 600; }
+.head small { font-size: 11px; font-weight: 400; color: var(--quiet); white-space: nowrap; }
+.well { margin: 0; padding: 7px; border-radius: 8px; background: var(--well); font-size: 11.5px; line-height: 1.35; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 260px; overflow: auto; }
+.well .full, .card:hover .well.more .short, .card:has(:focus-visible) .well.more .short { display: none; }
+.card:hover .well.more .full, .card:has(:focus-visible) .well.more .full { display: block; }
+.well del, .well ins { text-decoration: none; }
+.well del { background: var(--removed); } .well ins { background: var(--added); }
+.foot { display: flex; gap: 8px; align-items: center; }
+.from { flex: 1; min-width: 0; font-size: 10.5px; line-height: 1.35; color: var(--quiet); }
+.from strong { font-size: 11px; font-weight: 500; color: var(--ink); }
+.from > * { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.act { height: 26px; padding: 0 12px; border-radius: 7px; background: var(--well); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.act.main { background: var(--ink); color: var(--body); }
+.act:disabled { opacity: .4; cursor: default; }
+.act:active { opacity: .6; }
+.choices { border-radius: 8px; background: var(--well); overflow: hidden; }
+.choices button { display: block; width: 100%; text-align: left; padding: 6px 10px; font-size: 12px; line-height: 1.35; font-weight: 600; border-bottom: 1px solid var(--line); }
+.choices button:last-child { border: 0; }
+.choices button:hover { background: var(--line); }
+.choices button:focus-visible, .choices input:focus-visible { outline-offset: -3px; }
+.choices small { display: block; font-size: 11px; font-weight: 400; color: var(--quiet); }
+.choices .own { font-weight: 400; color: var(--quiet); }
+.choices input { width: 100%; border: 2px solid var(--c); border-radius: 0 0 8px 8px; background: var(--body); padding: 5px 8px; font-size: 12px; outline: 0; }
+.done { text-align: center; padding-bottom: 20px; }
+.done p { margin: 0 0 12px; }
+
+/* One large folder for the details */
+.folder { padding-block: 72px 32px; }
+.folder [role=tablist] { display: flex; align-items: flex-end; gap: 6px; }
+.folder [role=tab] { padding: 8px 20px; border-radius: 12px 12px 0 0; background: var(--c); color: #fff; font-weight: 600; }
+.folder [role=tab][aria-selected=true] { padding-block: 12px; }
+.folder [role=tabpanel] { background: var(--body); color: var(--ink); border-top: 5px solid var(--c); border-radius: 0 14px 18px 18px; padding: 36px clamp(20px, 5vw, 56px) 44px; }
+.folder h2 { font-size: 1.6rem; letter-spacing: -.02em; line-height: 1.2; margin: 0 0 16px; }
+.folder p, .folder li { max-width: 66ch; }
+.folder ul, .folder ol { padding-left: 1.2em; margin: 0; }
+.folder li { margin-bottom: 10px; }
+.folder pre { background: var(--well); padding: 14px 16px; border-radius: 9px; overflow: auto; font-size: 13.5px; line-height: 1.5; margin: 10px 0 16px; }
+.folder li code, .folder p code { background: var(--well); padding: 1px 5px; border-radius: 5px; font-size: .88em; }
+
+@media (max-width: 820px) {
+  .desk { grid-template-columns: minmax(0, 1fr); gap: 36px; padding-top: 44px; }
+  .intro { padding-bottom: 0; }
+  .stage { min-height: 520px; }
+  .folder [role=tab] { padding-inline: 13px; font-size: 14px; }
+}
+@media (prefers-reduced-motion: reduce) { .card { animation: none; } }
+</style>
+</head>
+<body>
+<header class="wrap brand">Suhail Akhtar's AgentDock</header>
+<main>
+  <section class="wrap desk">
+    <div class="intro">
+      <h1>Answer Claude Code from your Dock</h1>
+      <p>When an agent needs a yes, a small folder opens above your Dock. You see the project and the command, and you click Allow or Deny. Then you go back to your work.</p>
+      <div class="links">
+        <a href="#install" data-open="install">Install</a>
+        <a href="https://github.com/gitSambhal/agentdock">View the source</a>
+      </div>
+    </div>
+    <div class="stage" aria-label="Live demo">
+      <ul class="log" id="log" tabindex="0" aria-live="polite" aria-label="Agent sessions"></ul>
+      <div class="slot" id="slot"></div>
+      <div class="dock" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <p class="hint">This is a live demo. Click the card. Nothing runs on your computer.</p>
+    </div>
+  </section>
+
+  <section class="wrap folder" id="install">
+    <div role="tablist" aria-label="About AgentDock">
+      <button role="tab" id="t-does" aria-controls="p-does" aria-selected="true" style="--c:var(--cobalt)">What it does</button>
+      <button role="tab" id="t-install" aria-controls="p-install" aria-selected="false" tabindex="-1" style="--c:var(--moss)">Install</button>
+      <button role="tab" id="t-limits" aria-controls="p-limits" aria-selected="false" tabindex="-1" style="--c:var(--brick)">Limits</button>
+    </div>
+    <div role="tabpanel" id="p-does" aria-labelledby="t-does" style="--c:var(--cobalt)">
+      <h2>One card for all your sessions</h2>
+      <ul>
+        <li>Each project has its own tab and color. Projects that wait show as tabs behind the first one.</li>
+        <li>The card shows the command, the folder, the Git branch, the session title and the app.</li>
+        <li>Point at the card to see the full command or change.</li>
+        <li>Answer multiple-choice questions, or type your own answer.</li>
+        <li>AgentDock never answers for you. After 60 seconds without an answer, the normal Claude Code prompt remains.</li>
+        <li>The app has no network code. The request goes through a local socket that only your macOS user can open.</li>
+      </ul>
+    </div>
+    <div role="tabpanel" id="p-install" aria-labelledby="t-install" style="--c:var(--moss)" hidden>
+      <h2>Build it from the source</h2>
+      <p>You need macOS 15 or later, Xcode and Claude Code.</p>
+      <pre>git clone https://github.com/gitSambhal/agentdock.git
+cd agentdock
+./build.sh install</pre>
+      <p>Then add this entry to <code>hooks.PermissionRequest</code> in your Claude Code user settings:</p>
+      <pre>{
+  "hooks": [
+    {
+      "type": "command",
+      "command": "~/Applications/AgentDock.app/Contents/MacOS/agentdock-hook",
+      "timeout": 600
+    }
+  ]
+}</pre>
+    </div>
+    <div role="tabpanel" id="p-limits" aria-labelledby="t-limits" style="--c:var(--brick)" hidden>
+      <h2>What stays in the session</h2>
+      <ul>
+        <li>You approve plans in the session, because you must read them first. Questions with previews stay there too.</li>
+        <li>If you approve a long command in the terminal, the card can stay for up to 60 seconds.</li>
+        <li>In auto mode, Claude Code asks for few permissions, so you see few cards.</li>
+        <li>The card sits above the Dock, or beside it when there is space. macOS does not let an app put buttons inside the Dock.</li>
+      </ul>
+    </div>
+  </section>
+</main>
+<footer class="wrap">Suhail Akhtar's AgentDock is made by <a href="https://github.com/gitSambhal">Suhail Akhtar</a>. The demo uses sample data.</footer>
+
+<script>
+const SECONDS = 60;
+const COLORS = { harbor: "var(--cobalt)", website: "var(--brick)", "api-server": "var(--moss)" };
+const REQUESTS = [
+  { project: "harbor", ask: "Run this command?", session: "Fix the checkout tests", branch: "fix/checkout", app: "Claude app",
+    short: "npm test -- --watch=false", waits: "wants to run npm test",
+    allow: "ran npm test, 38 tests passed", deny: "did not run npm test" },
+  { project: "website", ask: "Make this edit?", session: "Update the price page", branch: "main", app: "iTerm",
+    short: "src/price.ts\n1 removed, 1 added", change: ["src/price.ts", "const currency = \"USD\"", "const currency = userCurrency()"],
+    waits: "wants to edit src/price.ts", allow: "changed src/price.ts", deny: "left src/price.ts as it was" },
+  { project: "api-server", ask: "Which database should store the orders?", session: "Add the order history", branch: "main", app: "Terminal",
+    options: [["Postgres (Recommended)", "The team already runs it."], ["SQLite", "One file, no server."]],
+    waits: "has a question about the database" },
+];
+const slot = document.getElementById("slot"), log = document.getElementById("log");
+let queue, deadline, typing;
+
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}
+function say(project, text, muted) {
+  const name = el("b", { textContent: project });
+  log.append(el("li", { className: muted ? "muted" : "" }, name, "  " + text));
+  log.scrollTop = log.scrollHeight;
+}
+function start(focus) {
+  log.replaceChildren();
+  queue = [...REQUESTS];
+  queue.forEach(r => say(r.project, r.waits, true));
+  show(focus);
+}
+function finish(text) {
+  say(queue[0].project, text);
+  queue.shift();
+  show(true);
+}
+function show(focus) {
+  typing = false;
+  deadline = Date.now() + SECONDS * 1000;
+  render();
+  // A keyboard user must not lose the position when the card changes.
+  if (focus) slot.querySelector(".act, .choices button")?.focus({ preventScroll: true });
+}
+function render() {
+  if (!queue.length) {
+    const again = el("button", { className: "act main", textContent: "Start the demo again", onclick: () => start(true) });
+    slot.replaceChildren(el("div", { className: "done" }, el("p", { textContent: "No agent waits for you, so the card is gone." }), again));
+    return;
+  }
+  const r = queue[0];
+  const tabs = el("div", { className: "tabs" }, el("span", { className: "tab front", textContent: r.project }));
+  queue.slice(1).forEach(other => {
+    const tab = el("button", { className: "tab", textContent: other.project, onclick: () => {
+      queue = [other, ...queue.filter(q => q !== other)];
+      show(true);
+    } });
+    tab.style.setProperty("--c", COLORS[other.project]);
+    tab.setAttribute("aria-label", "Show the request from " + other.project);
+    tabs.append(tab);
+  });
+  const inside = el("div", { className: "inside" },
+    el("div", { className: "head" }, el("span", { textContent: r.ask }), el("small", { textContent: r.app })),
+    r.options ? choices(r) : well(r), foot(r));
+  const card = el("div", { className: "card" }, tabs, el("div", { className: "time" }, el("span")), inside);
+  card.style.setProperty("--c", COLORS[r.project]);
+  slot.replaceChildren(card);
+  tick();
+}
+function well(r) {
+  const box = el("pre", { className: "well" + (r.change ? " more" : "") }, el("span", { className: "short", textContent: r.short }));
+  if (r.change) {
+    const [path, removed, added] = r.change;
+    box.append(el("span", { className: "full" }, path + "\n", el("del", { textContent: "- " + removed }), "\n", el("ins", { textContent: "+ " + added })));
+  }
+  return box;
+}
+function choices(r) {
+  const box = el("div", { className: "choices" });
+  r.options.forEach(([label, note]) =>
+    box.append(el("button", { onclick: () => finish("you chose " + label.replace(" (Recommended)", "")) }, label, el("small", { textContent: note }))));
+  if (typing) {
+    const input = el("input", { type: "text", maxLength: 80, placeholder: "Your answer" });
+    input.setAttribute("aria-label", "Your answer");
+    input.oninput = () => { deadline = Date.now() + SECONDS * 1000; slot.querySelector(".act.main").disabled = !input.value.trim(); };
+    input.onkeydown = e => {
+      if (e.key === "Enter") send();
+      if (e.key === "Escape") { typing = false; render(); slot.querySelector(".own").focus(); }
+    };
+    box.append(input);
+  } else {
+    box.append(el("button", { className: "own", textContent: "Type your own answer", onclick: () => {
+      typing = true; render(); slot.querySelector("input").focus();
+    } }));
+  }
+  return box;
+}
+function send() {
+  const text = slot.querySelector("input").value.trim();
+  if (text) finish("you answered: " + text);
+}
+function foot(r) {
+  const row = el("div", { className: "foot" }, el("div", { className: "from" },
+    el("strong", { textContent: r.session }), el("span", { textContent: `~/dev/${r.project}  on ${r.branch}` })));
+  const button = (text, main, onclick, disabled = false) => el("button", { className: "act" + (main ? " main" : ""), textContent: text, onclick, disabled });
+  if (r.options) {
+    row.append(button("Answer in session", false, () => finish("waits for your answer in the session")));
+    if (typing) row.append(button("Send", true, send, true));
+  } else {
+    row.append(button("Deny", false, () => finish("denied. Claude " + r.deny)), button("Allow", true, () => finish("allowed. Claude " + r.allow)));
+  }
+  return row;
+}
+function tick() {
+  const bar = slot.querySelector(".time span");
+  if (!bar) return;
+  const left = (deadline - Date.now()) / (SECONDS * 1000);
+  if (left <= 0) {
+    say(queue[0].project, "no answer in 60 seconds, so the normal prompt remains");
+    queue.shift();
+    return show(false);
+  }
+  bar.style.width = left * 100 + "%";
+}
+setInterval(tick, 250);
+start(false);
+
+const tabs = [...document.querySelectorAll("[role=tab]")];
+function open(tab, focus) {
+  tabs.forEach(t => {
+    const on = t === tab;
+    t.setAttribute("aria-selected", on);
+    t.tabIndex = on ? 0 : -1;
+    document.getElementById(t.getAttribute("aria-controls")).hidden = !on;
+  });
+  if (focus) tab.focus();
+}
+tabs.forEach((tab, i) => {
+  tab.onclick = () => open(tab);
+  tab.onkeydown = e => {
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+    if (step) open(tabs[(i + step + tabs.length) % tabs.length], true);
+  };
+});
+const openInstall = () => open(document.getElementById("t-install"));
+document.querySelector("[data-open]").addEventListener("click", openInstall);
+if (location.hash === "#install") openInstall();
+</script>
+</body>
+</html>
