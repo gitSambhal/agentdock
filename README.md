@@ -4,8 +4,9 @@ A small card at the macOS Dock that shows Claude Code permission requests and qu
 
 - Point at the card to see the full command or change.
 - The card shows beside the Dock when there is space, and above the Dock when there is not.
-- AgentDock never answers for you. After 60 seconds, or when the app is paused or closed, only the normal Claude Code prompt remains.
-- Multiple-choice questions show one button for each option. To type your own answer, click "Answer in the session".
+- AgentDock never answers for you. After 60 seconds without an answer, or when the app is paused or closed, only the normal Claude Code prompt remains.
+- Multiple-choice questions show one button for each option. You can also type your own answer. The card takes the keyboard only while you type in it.
+- For questions, the 60 seconds start again when you click, type or point at the card. The limit for one request is about 10 minutes.
 - Plans (`ExitPlanMode`) and questions with previews stay in the agent session.
 - It works in the terminal and in the Code tab of the Claude desktop app. In auto mode, cards are rare, because Claude Code asks for few permissions. Questions still show.
 
@@ -15,7 +16,7 @@ A small card at the macOS Dock that shows Claude Code permission requests and qu
 ./build.sh install
 ```
 
-Then add this entry to `hooks.PermissionRequest` in your Claude Code user settings. Keep the 70 second timeout, because the hook must stop after the app does.
+Then add this entry to `hooks.PermissionRequest` in your Claude Code user settings. Keep the 600 second timeout, because the hook must stop after the app does.
 
 ```json
 {
@@ -23,7 +24,7 @@ Then add this entry to `hooks.PermissionRequest` in your Claude Code user settin
     {
       "type": "command",
       "command": "~/Applications/AgentDock.app/Contents/MacOS/agentdock-hook",
-      "timeout": 70
+      "timeout": 600
     }
   ]
 }

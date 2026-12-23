@@ -41,7 +41,6 @@ struct Question: Decodable {
 
 struct Request: Identifiable {
     let id = UUID()
-    let deadline: Date
     let project: String
     let action: String
     let headline: String
@@ -49,7 +48,7 @@ struct Request: Identifiable {
     /// Empty for a permission request.
     let questions: [Question]
 
-    init?(json: Data, timeout: TimeInterval) {
+    init?(json: Data) {
         guard let root = try? JSONSerialization.jsonObject(with: json) as? [String: Any],
               let tool = root["tool_name"] as? String else { return nil }
         let input = root["tool_input"] as? [String: Any] ?? [:]
@@ -92,7 +91,6 @@ struct Request: Identifiable {
             detail = Self.pretty(input)
         }
 
-        self.deadline = Date().addingTimeInterval(timeout)
         self.project = Self.visible(cwd.isEmpty ? "unknown" : (cwd as NSString).lastPathComponent)
         self.action = Self.visible(action)
         self.detail = Self.visible(detail)

@@ -5,12 +5,8 @@ import Foundation
 final class Server {
     private static let maxRequestBytes = 32 << 20
     private let store: RequestStore
-    private let timeout: TimeInterval
 
-    init(store: RequestStore, timeout: TimeInterval = Wire.appTimeout) {
-        self.store = store
-        self.timeout = timeout
-    }
+    init(store: RequestStore) { self.store = store }
 
     func start(path: String = Wire.socketPath) -> Bool {
         signal(SIGPIPE, SIG_IGN)
@@ -42,7 +38,7 @@ final class Server {
             guard data.count < Self.maxRequestBytes, let chunk = connection.read() else { return }
             data.append(chunk)
         }
-        guard let request = Request(json: data, timeout: timeout) else { return }
+        guard let request = Request(json: data) else { return }
         DispatchQueue.main.async { [store] in store.add(request) { connection.send($0) } }
         while connection.read() != nil {}
         DispatchQueue.main.async { [store] in store.drop(request.id) }

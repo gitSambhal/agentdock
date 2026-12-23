@@ -1,13 +1,13 @@
 import AppKit
 import SwiftUI
 
-/// A floating panel that never takes the keyboard focus.
+/// A floating panel. It takes the keyboard only while the user types an answer in it.
 @MainActor
 final class CardPanel: NSPanel {
     private let store: RequestStore
     private var place = DockPlace.current()
 
-    override var canBecomeKey: Bool { false }
+    override var canBecomeKey: Bool { store.progress.typing }
     override var canBecomeMain: Bool { false }
 
     init(store: RequestStore) {
@@ -38,7 +38,23 @@ final class CardPanel: NSPanel {
             contentView = view
         }
         setFrame(questionFrame() ?? frame(expanded: store.hovering), display: true)
+        // This gives the keyboard back to the app that the user works in.
+        if isKeyWindow && !store.progress.typing { orderOut(nil) }
         orderFrontRegardless()
+        if store.progress.typing && !isKeyWindow { makeKey() }
+    }
+
+    /// The app has no Edit menu, so the panel handles the usual text shortcuts.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        let actions: [String: Selector] = [
+            "v": #selector(NSText.paste), "c": #selector(NSText.copy(_:)), "x": #selector(NSText.cut),
+            "a": #selector(NSText.selectAll), "z": Selector(("undo:")),
+        ]
+        if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
+           let action = actions[event.charactersIgnoringModifiers ?? ""], NSApp.sendAction(action, to: nil, from: self) {
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
     }
 
     /// Questions always go above the Dock, because they are too tall for the space beside it.

@@ -10,10 +10,10 @@ public enum Decision: Codable, Equatable {
 }
 
 public enum Wire {
-    /// Seconds before the app hands a request back.
+    /// Seconds without any action before the app hands the visible request back.
     public static let appTimeout: TimeInterval = 60
-    /// Safety limit in the hook. Longer than appTimeout, shorter than the 70 s hook timeout in settings.json.
-    public static let hookTimeout: TimeInterval = 65
+    /// Limit for the full life of a request. Shorter than the 600 s hook timeout in settings.json.
+    public static let hookTimeout: TimeInterval = 590
 
     public static var socketPath: String {
         NSHomeDirectory() + "/Library/Application Support/AgentDock/agent.sock"

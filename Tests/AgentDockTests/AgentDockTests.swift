@@ -7,7 +7,7 @@ import XCTest
 final class HookFlowTests: XCTestCase {
     private var folder = ""
     private var path: String { folder + "/s" }
-    private let store = RequestStore()
+    private var store = RequestStore()
 
     override func setUp() async throws {
         folder = "/tmp/agentdock-\(UUID().uuidString.prefix(8))"
@@ -15,7 +15,8 @@ final class HookFlowTests: XCTestCase {
     override func tearDown() async throws { try? FileManager.default.removeItem(atPath: folder) }
 
     private func serve(timeout: TimeInterval = 60) {
-        XCTAssertTrue(Server(store: store, timeout: timeout).start(path: path))
+        store = RequestStore(timeout: timeout)
+        XCTAssertTrue(Server(store: store).start(path: path))
     }
 
     private func hook(_ command: String = "npm test", tool: String = "Bash", transcript: String = "",
@@ -91,10 +92,10 @@ final class HookFlowTests: XCTestCase {
         XCTAssertEqual(store.progress.index, 1)
         XCTAssertTrue(store.progress.selected.isEmpty, "a double-click must not answer the next question")
         try await wait("armed again") { store.armed }
-        store.confirmSelection(id)
+        store.sendPending(id)
         XCTAssertNotNil(store.current, "an empty selection is not an answer")
         for option in [2, 1, 0, 1] { store.choose(id, option) }
-        store.confirmSelection(id)
+        store.sendPending(id)
 
         let output = try await result(run)
         let root = try JSONSerialization.jsonObject(with: Data(output.utf8)) as? [String: Any]
@@ -103,6 +104,62 @@ final class HookFlowTests: XCTestCase {
         XCTAssertEqual(decision?["behavior"] as? String, "allow")
         XCTAssertEqual(updated?["answers"] as? [String: String], ["Which one?": "B", "Which ones?": "X, Z"])
         XCTAssertEqual(updated?["questions"] as? NSArray, Self.twoQuestions["questions"] as? NSArray)
+    }
+
+    private func answers(_ output: String) throws -> [String: String]? {
+        let root = try JSONSerialization.jsonObject(with: Data(output.utf8)) as? [String: Any]
+        let decision = (root?["hookSpecificOutput"] as? [String: Any])?["decision"] as? [String: Any]
+        return (decision?["updatedInput"] as? [String: Any])?["answers"] as? [String: String]
+    }
+
+    func testTypedAnswers() async throws {
+        serve()
+        let run = try hook(tool: "AskUserQuestion", input: Self.twoQuestions)
+        try await wait("armed") { store.armed }
+        let id = store.current!.id
+        store.setText(id, "ignored")
+        XCTAssertEqual(store.progress.text, "", "text needs an open field")
+        store.setTyping(id, true)
+        store.setText(id, "  ")
+        store.sendPending(id)
+        XCTAssertEqual(store.progress.index, 0, "blank text is not an answer")
+        store.setText(id, " my own ")
+        store.sendPending(id)
+        XCTAssertEqual(store.progress.index, 1)
+        XCTAssertFalse(store.progress.typing, "the next question must not take the keyboard")
+        try await wait("armed again") { store.armed }
+        store.choose(id, 1)
+        store.setTyping(id, true)
+        store.setText(id, "more")
+        store.sendPending(id)
+        let given = try answers(try await result(run))
+        XCTAssertEqual(given, ["Which one?": "my own", "Which ones?": "Y, more"])
+    }
+
+    func testActionsRestartTheCountdownOfAQuestion() async throws {
+        serve(timeout: 1.5)
+        let run = try hook(tool: "AskUserQuestion", input: Self.twoQuestions)
+        try await wait("armed") { store.armed }
+        let id = store.current!.id
+        store.setTyping(id, true)
+        for text in ["a", "ab", "abc"] {
+            try await Task.sleep(for: .seconds(0.8))
+            store.setText(id, text)
+        }
+        XCTAssertEqual(store.current?.id, id, "the card must stay while the user types")
+        let output = try await result(run)
+        XCTAssertEqual(output, "", "without actions, the session takes over")
+    }
+
+    func testWaitingRequestGetsItsFullTime() async throws {
+        serve(timeout: 1)
+        let first = try hook("one")
+        try await wait("first") { store.queue.count == 1 }
+        let second = try hook("two")
+        _ = try await result(first)
+        try await Task.sleep(for: .seconds(0.6))
+        XCTAssertEqual(store.current?.headline, "two")
+        _ = try await result(second)
     }
 
     func testQuestionLeftToSessionGivesNoDecision() async throws {
@@ -182,7 +239,7 @@ final class HookFlowTests: XCTestCase {
 final class RequestTests: XCTestCase {
     private func request(_ tool: String, _ input: [String: Any]) -> Request {
         let json = try! JSONSerialization.data(withJSONObject: ["tool_name": tool, "cwd": "/x/harbor", "tool_input": input])
-        return Request(json: json, timeout: 60)!
+        return Request(json: json)!
     }
 
     func testMultiLineCommandShowsThatItIsCut() {

@@ -41,7 +41,7 @@ struct CardView: View {
 
     private func card(_ request: Request) -> some View {
         HStack(spacing: 12) {
-            CountdownRing(deadline: request.deadline, symbol: "hand.raised.fill", size: 42)
+            CountdownRing(store: store, symbol: "hand.raised.fill", size: 42)
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 7) {
                     Text(request.action)
@@ -131,17 +131,17 @@ struct QueueCount: View {
 }
 
 struct CountdownRing: View {
-    let deadline: Date
+    @ObservedObject var store: RequestStore
     let symbol: String
     let size: CGFloat
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 0.25)) { context in
-            let left = max(0, deadline.timeIntervalSince(context.date))
+            let left = min(store.timeout, max(0, store.deadline.timeIntervalSince(context.date)))
             ZStack {
                 Circle().stroke(Color.amber.opacity(0.22), lineWidth: size / 10)
                 Circle()
-                    .trim(from: 0, to: left / Wire.appTimeout)
+                    .trim(from: 0, to: left / store.timeout)
                     .stroke(Color.amber, style: StrokeStyle(lineWidth: size / 10, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                 Image(systemName: symbol)
