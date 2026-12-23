@@ -2,14 +2,18 @@ import SwiftUI
 
 /// The front tab is the project of the visible request. A click on a tab behind it shows that project's request.
 struct TabRow: View {
-    private static let maxBehind = 3
+    private static let maxBehind = 2
     @ObservedObject var store: RequestStore
     let current: Request
+    @Environment(\.isAtNotch) private var isAtNotch
 
     var body: some View {
-        let groups = waiting
-        HStack(alignment: .bottom, spacing: -7) {
-            tab(current.origin.project, count: sameProject, isFront: true)
+        let groups = store.waitingProjects
+        // At the notch there is no folder below the tabs, so they are separate labels.
+        HStack(alignment: isAtNotch ? .center : .bottom, spacing: isAtNotch ? 6 : -7) {
+            tab(current.origin.project, count: store.sameProjectCount, isFront: true)
+                // The user answers for this project, so its name stays as long as possible.
+                .frame(maxWidth: 170, alignment: .leading).fixedSize(horizontal: true, vertical: false)
                 .zIndex(1)
             ForEach(Array(groups.prefix(Self.maxBehind)), id: \.name) { group in
                 Button { store.bringForward(group.first) } label: { tab(group.name, count: group.count, isFront: false) }
@@ -22,25 +26,14 @@ struct TabRow: View {
                     .foregroundStyle(.white)
                     .padding(.horizontal, 7).padding(.vertical, 2)
                     .background(Color(hex: 0x4A4F59), in: Capsule())
-                    .padding(.leading, 14).padding(.bottom, 4)
+                    .fixedSize()
+                    .padding(.leading, isAtNotch ? 0 : 14).padding(.bottom, isAtNotch ? 0 : 4)
                     .accessibilityLabel("\(groups.count - Self.maxBehind) more projects")
             }
         }
-    }
-
-    /// The number of requests in the visible project, with the visible one.
-    private var sameProject: Int { store.queue.filter { $0.origin.project == current.origin.project }.count }
-
-    private var waiting: [(name: String, count: Int, first: UUID)] {
-        var groups: [(name: String, count: Int, first: UUID)] = []
-        for request in store.queue where request.origin.project != current.origin.project {
-            if let index = groups.firstIndex(where: { $0.name == request.origin.project }) {
-                groups[index].count += 1
-            } else {
-                groups.append((request.origin.project, 1, request.id))
-            }
-        }
-        return groups
+        .padding(.horizontal, isAtNotch ? 12 : 0).padding(.top, isAtNotch ? 6 : 0)
+        // The tabs share the width of the card, so the names behind get shorter and never push the card.
+        .frame(width: Design.folder.width, alignment: .leading)
     }
 
     private func tab(_ name: String, count: Int, isFront: Bool) -> some View {
@@ -52,12 +45,12 @@ struct TabRow: View {
         }
         .font(.system(size: isFront ? 12 : 11, weight: .semibold))
         .foregroundStyle(.white)
-        .padding(.leading, isFront ? 12 : 16).padding(.trailing, 16)
+        .padding(.leading, isFront || isAtNotch ? 12 : 16).padding(.trailing, isAtNotch ? 12 : 16)
         .frame(height: isFront ? 24 : 19)
-        .background(TabShape(flaresLeft: !isFront).fill(Theme.tab(name)).brightness(isFront ? 0 : -0.1))
+        .background {
+            if isAtNotch { Capsule().fill(Theme.tab(name)) } else { TabShape(flaresLeft: !isFront).fill(Theme.tab(name)).brightness(isFront ? 0 : -0.1) }
+        }
         .contentShape(Rectangle())
-        .frame(maxWidth: isFront ? 160 : 110, alignment: .leading)
-        .fixedSize(horizontal: true, vertical: false)
     }
 }
 
@@ -81,27 +74,5 @@ struct TabShape: Shape {
         path.addQuadCurve(to: CGPoint(x: rect.maxX, y: rect.maxY), control: CGPoint(x: right, y: rect.maxY))
         path.closeSubpath()
         return path
-    }
-}
-
-/// The edge between the tab and the card. It gets shorter toward the tab as the time runs out.
-struct CountdownLine: View {
-    @ObservedObject var store: RequestStore
-    let tint: Color
-
-    var body: some View {
-        TimelineView(.periodic(from: .now, by: 0.25)) { context in
-            let left = min(1, max(0, store.deadline.timeIntervalSince(context.date) / store.timeout))
-            GeometryReader { area in
-                ZStack(alignment: .leading) {
-                    tint.opacity(0.25)
-                    tint.frame(width: area.size.width * left)
-                }
-            }
-        }
-        .frame(height: 3)
-        .accessibilityElement()
-        .accessibilityLabel("Time left")
-        .accessibilityValue("\(store.secondsLeft(at: .now)) seconds")
     }
 }

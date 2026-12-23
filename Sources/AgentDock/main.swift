@@ -1,15 +1,20 @@
 import AgentDockShared
-import AppKit
+import Combine
 import ServiceManagement
+import SwiftUI
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private let store = RequestStore()
     private lazy var server = Server(store: store)
     private lazy var panel = CardPanel(store: store)
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-    private let pauseItem = NSMenuItem(title: "Pause", action: #selector(togglePause), keyEquivalent: "")
-    private let loginItem = NSMenuItem(title: "Start at Login", action: #selector(toggleLogin), keyEquivalent: "")
+    private let popover = NSPopover()
+    private var iconUpdates: AnyCancellable?
+    /// The app that was in front before the menu opened.
+    private var previousApp: NSRunningApplication?
+    private var outsideClicks: Any?
+    private var closedAt = Date.distantPast
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         if let id = Bundle.main.bundleIdentifier,
@@ -17,15 +22,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return NSApp.terminate(nil)
         }
         _ = panel
-        let menu = NSMenu()
-        menu.delegate = self
-        menu.addItem(NSMenuItem(title: "Suhail Akhtar's AgentDock", action: nil, keyEquivalent: ""))
-        menu.addItem(.separator())
-        for item in [pauseItem, loginItem] { item.target = self; menu.addItem(item) }
-        menu.addItem(.separator())
-        menu.addItem(NSMenuItem(title: "Quit AgentDock", action: #selector(NSApplication.terminate), keyEquivalent: "q"))
-        statusItem.menu = menu
-        updateIcon()
+        store.onCue = { cue in
+            guard let sound = NSSound(named: cue.rawValue) else { return }
+            sound.stop()
+            sound.volume = 0.6
+            sound.play()
+        }
+        popover.behavior = .transient
+        popover.delegate = self
+        statusItem.button?.target = self
+        statusItem.button?.action = #selector(toggleMenu)
+        // The button is highlighted while the menu is open, as for other menus.
+        statusItem.button?.sendAction(on: [.leftMouseDown, .rightMouseDown])
+        iconUpdates = store.$paused.combineLatest(store.$queue).sink { [weak self] paused, queue in
+            self?.updateIcon(paused: paused, isWaiting: queue.contains { !$0.isFinished }, isFinished: queue.contains(where: \.isFinished))
+        }
 
         guard server.start() else {
             let alert = NSAlert()
@@ -35,7 +46,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return NSApp.terminate(nil)
         }
         installHook()
-        // Start at login is on by default. Later, the menu item decides. An app on the disk image must not register.
+        // Start at login is on by default. Later, the menu decides. An app on the disk image must not register.
         if Bundle.main.bundlePath.contains("/Applications/"), !UserDefaults.standard.bool(forKey: "loginConfigured") {
             do {
                 try SMAppService.mainApp.register()
@@ -55,26 +66,49 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         } catch { NSLog("AgentDock: hook copy failed: \(error)") }
     }
 
-    func menuNeedsUpdate(_ menu: NSMenu) {
-        pauseItem.state = store.paused ? .on : .off
-        loginItem.state = SMAppService.mainApp.status == .enabled ? .on : .off
-    }
-
-    private func updateIcon() {
+    private func updateIcon(paused: Bool, isWaiting: Bool, isFinished: Bool) {
         statusItem.button?.image = NSImage(
-            systemSymbolName: store.paused ? "hand.raised.slash" : "hand.raised", accessibilityDescription: "AgentDock")
+            systemSymbolName: paused ? "hand.raised.slash" : isWaiting ? "hand.raised.fill" : isFinished ? "checkmark.circle.fill" : "hand.raised",
+            accessibilityDescription: paused ? "AgentDock, paused" : isWaiting ? "AgentDock, a request waits" : isFinished ? "AgentDock, Claude finished" : "AgentDock")
     }
 
-    @objc private func togglePause() {
-        store.paused.toggle()
-        updateIcon()
+    @objc private func toggleMenu() {
+        guard let button = statusItem.button else { return }
+        if popover.isShown { return popover.performClose(nil) }
+        // The same click can close the menu first. It must not open the menu again.
+        guard Date().timeIntervalSince(closedAt) > 0.25 else { return }
+        // A new view each time, so that it shows the current state of the login item.
+        let content = NSHostingController(rootView: MenuPanel(store: store) { [weak self] in
+            self?.popover.performClose(nil)
+            self?.store.showSample()
+        })
+        // The popover needs the full size before it opens. If it grows later, its top goes off the screen.
+        content.sizingOptions = .preferredContentSize
+        popover.contentViewController = content
+        popover.contentSize = content.view.fittingSize
+        previousApp = NSWorkspace.shared.frontmostApplication
+        // For the keyboard. macOS can ignore this, so the monitor closes the menu on a click in another app.
+        NSApp.activate()
+        outsideClicks = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
+            self?.popover.performClose(nil)
+        }
+        popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        popover.contentViewController?.view.window?.makeKey()
+        DispatchQueue.main.async { button.highlight(true) }
     }
 
-    @objc private func toggleLogin() {
-        do {
-            if SMAppService.mainApp.status == .enabled { try SMAppService.mainApp.unregister() }
-            else { try SMAppService.mainApp.register() }
-        } catch { NSAlert(error: error).runModal() }
+    func popoverDidClose(_ notification: Notification) {
+        closedAt = Date()
+        if let outsideClicks { NSEvent.removeMonitor(outsideClicks) }
+        outsideClicks = nil
+        statusItem.button?.highlight(false)
+        popover.contentViewController = nil
+        // Gives the keyboard back, unless the user already clicked in another app.
+        if NSApp.isActive, let previousApp, previousApp != .current {
+            NSApp.yieldActivation(to: previousApp)
+            previousApp.activate()
+        }
+        previousApp = nil
     }
 }
 

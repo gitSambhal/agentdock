@@ -1,4 +1,4 @@
-// Claude Code runs this for each PermissionRequest event.
+// Claude Code runs this for each PermissionRequest event, and for each Stop event if the user wants to see finished answers.
 // On any problem it prints nothing and exits 0, so that the normal prompt stays in charge.
 import AgentDockShared
 import Foundation
@@ -10,16 +10,34 @@ let unsupportedTools: Set<String> = ["ExitPlanMode"]
 
 let input = FileHandle.standardInput.readDataToEndOfFile()
 guard var request = try? JSONSerialization.jsonObject(with: input) as? [String: Any],
-      let tool = request["tool_name"] as? String, !unsupportedTools.contains(tool)
+      let isFinished = Optional(request["hook_event_name"] as? String == "Stop")
 else { exit(0) }
+if !isFinished {
+    guard let tool = request["tool_name"] as? String, !unsupportedTools.contains(tool) else { exit(0) }
+}
 
 // Only this process knows which app the session runs in.
 let environment = ProcessInfo.processInfo.environment
 if environment["CLAUDE_CODE_ENTRYPOINT"] == "claude-desktop" {
     request["agentdock_app"] = "Claude app"
 } else if let terminal = environment["TERM_PROGRAM"], !terminal.isEmpty {
-    let names = ["Apple_Terminal": "Terminal", "iTerm.app": "iTerm", "vscode": "VS Code", "ghostty": "Ghostty"]
+    let names = ["Apple_Terminal": "Terminal", "iTerm.app": "iTerm", "vscode": "VS Code", "ghostty": "Ghostty", "rex": "Rex",
+                 // The terminal panel in the Claude app.
+                 "claude-desktop": "Claude app"]
     request["agentdock_app"] = names[terminal] ?? terminal
+}
+if isFinished {
+    // A script that uses Claude has no session to go to.
+    if environment["CLAUDE_CODE_ENTRYPOINT"]?.hasPrefix("sdk") == true { exit(0) }
+    // A terminal with a background server, such as Rex, does not give its app id to the session.
+    let apps = ["Apple_Terminal": "com.apple.Terminal", "iTerm.app": "com.googlecode.iterm2", "vscode": "com.microsoft.VSCode",
+                "ghostty": "com.mitchellh.ghostty", "rex": "com.superlogical.rex",
+                "claude-desktop": "com.anthropic.claudefordesktop"]
+    let terminal = environment["TERM_PROGRAM"] ?? ""
+    request["agentdock_bundle"] = terminal == "rex" ? apps[terminal] : environment["__CFBundleIdentifier"] ?? apps[terminal]
+    request["agentdock_rex"] = terminal == "rex" ? environment["REX_BLOCK"] : nil
+    request["agentdock_iterm"] = environment["ITERM_SESSION_ID"]
+    request["agentdock_tty"] = terminalDevice()
 }
 guard var line = try? JSONSerialization.data(withJSONObject: request) else { exit(0) }
 line.append(0x0A)
@@ -27,6 +45,9 @@ line.append(0x0A)
 let path = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : Wire.socketPath
 let fd = socket(AF_UNIX, SOCK_STREAM, 0)
 guard fd >= 0, Wire.withAddress(path, { connect(fd, $0, $1) }), Wire.writeAll(fd, line) else { exit(0) }
+
+// There is nothing to answer, so the session does not wait.
+if isFinished { exit(0) }
 
 let transcript = Transcript(request: request)
 let deadline = Date().addingTimeInterval(Wire.hookTimeout)

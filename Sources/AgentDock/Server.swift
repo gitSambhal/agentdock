@@ -39,6 +39,9 @@ final class Server {
             data.append(chunk)
         }
         guard let request = Request(json: data) else { return }
+        // The hook does not wait for this one, so the card stays when the connection closes.
+        if request.isFinished { UserDefaults.standard.set(true, forKey: "stopHookSeen") }
+        guard !request.isFinished else { return DispatchQueue.main.async { [store] in store.addFinished(request) } }
         DispatchQueue.main.async { [store] in store.add(request) { connection.send($0) } }
         while connection.read() != nil {}
         DispatchQueue.main.async { [store] in store.drop(request.id) }

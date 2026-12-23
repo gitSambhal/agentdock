@@ -44,6 +44,10 @@ struct Request: Identifiable {
     let origin: Origin
     /// The question at the top of the card, for example "Run this command?".
     let ask: String
+    /// The words between the project and the subject, for example "wants to run".
+    let action: String
+    /// One line: the command, the file or the tool.
+    let subject: String
     /// The short text. The card shows its first two lines.
     let preview: String
     /// The full text.
@@ -52,10 +56,31 @@ struct Request: Identifiable {
     let isChange: Bool
     /// Empty for a permission request.
     let questions: [Question]
+    /// The card says that the agent finished its answer. There is nothing to allow.
+    let isFinished: Bool
+    let session: String?
+    let link: SessionLink?
 
     init?(json: Data) {
-        guard let root = try? JSONSerialization.jsonObject(with: json) as? [String: Any],
-              let tool = root["tool_name"] as? String else { return nil }
+        guard let root = try? JSONSerialization.jsonObject(with: json) as? [String: Any] else { return nil }
+        session = root["session_id"] as? String
+        link = SessionLink(root: root)
+        if root["hook_event_name"] as? String == "Stop" {
+            let message = Self.visible(Self.plain(root["last_assistant_message"] as? String ?? ""))
+            let lines = message.split(separator: "\n").map(String.init)
+            origin = Origin(root: root)
+            isFinished = true
+            ask = "Claude finished"
+            action = "finished:"
+            subject = lines.first ?? "The answer is in the session."
+            preview = subject
+            detail = lines.isEmpty ? subject : message
+            isChange = false
+            questions = []
+            return
+        }
+        isFinished = false
+        guard let tool = root["tool_name"] as? String else { return nil }
         let input = root["tool_input"] as? [String: Any] ?? [:]
         let cwd = root["cwd"] as? String ?? ""
         func text(_ key: String) -> String? { input[key] as? String }
@@ -111,10 +136,25 @@ struct Request: Identifiable {
         }
 
         origin = Origin(root: root)
+        action = ["Bash": "wants to run", "Edit": "wants to edit", "Write": "wants to write", "Read": "wants to read",
+                  "WebFetch": "wants to open", "WebSearch": "wants to search for"][tool] ?? "wants to use"
+        let named = tool.hasPrefix("mcp__") || action != "wants to use" ? preview : tool
+        let lines = Self.visible(named).split(separator: "\n")
+        // A command with more lines must not look complete.
+        subject = (lines.first.map(String.init) ?? tool) + (tool == "Bash" && lines.count > 1 ? " …" : "")
         self.ask = Self.visible(ask)
         self.preview = Self.visible(preview)
         self.detail = Self.visible(detail)
         self.isChange = isChange
+    }
+
+    /// The text of an answer without the most usual Markdown signs.
+    static func plain(_ text: String) -> String {
+        text.components(separatedBy: "\n").map { line in
+            let line = line.replacingOccurrences(of: "^#{1,6} +", with: "", options: .regularExpression)
+            let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+            return (try? AttributedString(markdown: line, options: options)).map { String($0.characters) } ?? line
+        }.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private static func lines(_ text: String) -> [String] {

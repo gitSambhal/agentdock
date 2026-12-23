@@ -1,5 +1,6 @@
 @testable import AgentDock
 import AgentDockShared
+import SwiftUI
 import XCTest
 
 /// Runs the real hook binary against a real server on a temporary socket.
@@ -32,6 +33,61 @@ final class HookFlowTests: XCTestCase {
             "tool_name": tool, "transcript_path": transcript, "cwd": "/x/harbor", "tool_input": toolInput ?? ["command": command]]))
         try input.fileHandleForWriting.close()
         return (process, output)
+    }
+
+    /// Runs the hook as Claude Code does after an answer.
+    private func finish(_ message: String, session: String, entrypoint: String = "cli",
+                        environment: [String: String] = [:]) throws -> (Process, Pipe) {
+        let process = Process(), input = Pipe(), output = Pipe()
+        process.executableURL = Bundle(for: Self.self).bundleURL.deletingLastPathComponent().appendingPathComponent("AgentDockHook")
+        process.arguments = [path]
+        process.environment = ["CLAUDE_CODE_ENTRYPOINT": entrypoint, "TERM_PROGRAM": "iTerm.app",
+                               "__CFBundleIdentifier": "com.googlecode.iterm2", "ITERM_SESSION_ID": "w0t1p0:\(session)"]
+        if !environment.isEmpty { process.environment = environment }
+        process.standardInput = input
+        process.standardOutput = output
+        try process.run()
+        input.fileHandleForWriting.write(try JSONSerialization.data(withJSONObject: [
+            "hook_event_name": "Stop", "session_id": session, "cwd": "/x/harbor", "last_assistant_message": message]))
+        try input.fileHandleForWriting.close()
+        return (process, output)
+    }
+
+    func testFinishedAnswers() async throws {
+        serve()
+        let session = UUID().uuidString, other = UUID().uuidString
+        store.showsFinished = false
+        var output = try await result(try finish("One", session: session))
+        XCTAssertEqual(output, "", "any output could change what the session does")
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertNil(store.current, "the option is off")
+
+        store.showsFinished = true
+        defer { UserDefaults.standard.removeObject(forKey: "showsFinished") }
+        _ = try await result(try finish("From a script", session: other, entrypoint: "sdk-cli"))
+        output = try await result(try finish("## **Two** `tests` pass\n\nMore", session: session))
+        XCTAssertEqual(output, "")
+        try await wait("card stays after the hook exits") { store.armed && store.current?.isFinished == true }
+        XCTAssertEqual(store.queue.count, 1, "a script has no session to open")
+        XCTAssertEqual(store.current?.preview, "Two tests pass")
+        XCTAssertEqual(store.current?.detail, "Two tests pass\n\nMore")
+        XCTAssertEqual(store.current?.origin.source, "iTerm")
+        XCTAssertEqual(store.current?.link?.iterm, session)
+        XCTAssertEqual(store.timeout, RequestStore.finishedTimeout)
+
+        _ = try await result(try finish("Rex", session: session, environment: ["TERM_PROGRAM": "rex", "REX_BLOCK": "block:\(session.lowercased())"]))
+        try await wait("Rex has no app id in its sessions") { store.current?.link?.app == "com.superlogical.rex" }
+        XCTAssertEqual(store.current?.link?.rex, "block:\(session.lowercased())")
+        XCTAssertEqual(store.current?.origin.source, "Rex")
+
+        _ = try await result(try finish("Three", session: session))
+        try await wait("new answer replaces the old one") { store.queue.map(\.preview) == ["Three"] }
+        _ = try hook("npm test")
+        try await wait("a waiting agent comes first") { store.queue.map(\.preview) == ["npm test", "Three"] }
+        XCTAssertEqual(store.timeout, 60)
+        store.showsFinished = false
+        XCTAssertEqual(store.queue.map(\.preview), ["npm test"])
+        store.paused = true
     }
 
     private func wait(_ what: String, _ condition: () -> Bool) async throws {
@@ -237,6 +293,78 @@ final class HookFlowTests: XCTestCase {
 }
 
 final class RequestTests: XCTestCase {
+    /// A request and a finished answer have different sounds, and requests that arrive together make one.
+    @MainActor func testSounds() throws {
+        let before = UserDefaults.standard.object(forKey: "playsSounds")
+        defer { UserDefaults.standard.set(before, forKey: "playsSounds") }
+        UserDefaults.standard.removeObject(forKey: "playsSounds")
+        let command = #"{"tool_name":"Bash","cwd":"/a","tool_input":{"command":"ls"}}"#
+        let answer = #"{"hook_event_name":"Stop","cwd":"/a","last_assistant_message":"Done"}"#
+        func request(_ json: String) throws -> Request { try XCTUnwrap(Request(json: Data(json.utf8))) }
+        func cues(_ use: (RequestStore) throws -> Void) rethrows -> [Cue] {
+            let store = RequestStore()
+            let showedFinished = store.showsFinished
+            store.showsFinished = true
+            defer { store.showsFinished = showedFinished }
+            var cues: [Cue] = []
+            store.onCue = { cues.append($0) }
+            try use(store)
+            return cues
+        }
+        XCTAssertEqual(try cues { for _ in 0..<3 { $0.add(try request(command)) { _ in } } }, [.request])
+        XCTAssertEqual(try cues { $0.addFinished(try request(answer)) }, [.finished])
+        XCTAssertEqual(try cues { $0.add(try request(command)) { _ in }; $0.addFinished(try request(answer)) }, [.request])
+        XCTAssertEqual(try cues { $0.addFinished(try request(answer)); $0.add(try request(command)) { _ in } }, [.finished, .request])
+        XCTAssertEqual(try cues { $0.paused = true; $0.add(try request(command)) { _ in } }, [])
+        XCTAssertEqual(try cues { $0.playsSounds = false; $0.add(try request(command)) { _ in } }, [])
+        XCTAssertEqual(cues { $0.playsSounds = true }, [.request])
+        for cue in [Cue.request, .finished] { XCTAssertNotNil(NSSound(named: cue.rawValue)) }
+    }
+
+    /// Many projects with long names must not make a card wider than its design, or the notch cuts it.
+    @MainActor func testLongNamesKeepTheWidth() throws {
+        let names = ["agentdock-test-3", "a-very-long-project-name-that-never-ends", "agentdock-test-2", "agentdock-test", "web"]
+        for design in Design.allCases {
+            let store = RequestStore(design: design, position: .notch)
+            for name in names {
+                let json = #"{"tool_name":"Bash","cwd":"/\#(name)","agentdock_app":"Claude app","tool_input":{"command":"ls"}}"#
+                store.add(try XCTUnwrap(Request(json: Data(json.utf8)))) { _ in }
+            }
+            XCTAssertEqual(NSHostingView(rootView: NotchCard(store: store)).fittingSize.width, design.width, design.title)
+        }
+    }
+
+    /// The menu offers the seconds only where a card has a ring, and the app keeps the choice.
+    @MainActor func testSecondsInTheRing() {
+        let before = UserDefaults.standard.object(forKey: "showsSeconds")
+        defer { UserDefaults.standard.set(before, forKey: "showsSeconds") }
+        XCTAssertTrue(RequestStore(design: .rail, position: .notch).hasRing)
+        XCTAssertTrue(RequestStore(design: .liquid, position: .dock).hasRing)
+        XCTAssertFalse(RequestStore(design: .rail, position: .dock).hasRing)
+        for on in [true, false] {
+            RequestStore().showsSeconds = on
+            XCTAssertEqual(RequestStore().showsSeconds, on)
+        }
+    }
+
+    /// Projects with similar names must not get the same two letters.
+    @MainActor func testRailLetters() {
+        func letters(_ names: String...) -> [String] { names.map { RailCard.letters($0, among: names) } }
+        XCTAssertEqual(letters("harbor", "website"), ["Ha", "We"])
+        XCTAssertEqual(letters("agentdock-test", "agentdock-test-2"), ["Ag", "A2"])
+        XCTAssertEqual(letters("api-server", "api-web", "api-web-2"), ["As", "Aw", "A2"])
+        XCTAssertEqual(letters("a", "", "日本"), ["A", "", "日本"])
+    }
+
+    /// The card must fill the notch from side to side, or a black margin shows around its color.
+    func testCardFillsTheNotch() {
+        let notch = Notch(width: 185, height: 32, hasCamera: true)
+        let card = CGSize(width: notch.openWidth + 40, height: 180)
+        XCTAssertEqual(notch.openSize(for: card).width, card.width)
+        XCTAssertEqual(notch.openSize(for: card).height, notch.height + card.height + Notch.foot)
+        XCTAssertGreaterThan(NotchSurface.spare, 0)
+    }
+
     private func request(_ tool: String, _ input: [String: Any]) -> Request {
         let json = try! JSONSerialization.data(withJSONObject: ["tool_name": tool, "cwd": "/x/harbor", "tool_input": input])
         return Request(json: json)!
@@ -317,9 +445,152 @@ final class RequestTests: XCTestCase {
     func testCardMovesAboveAWideDock() {
         let screen = NSRect(x: 0, y: 0, width: 1512, height: 982)
         let visible = NSRect(x: 0, y: 90, width: 1512, height: 860)
-        XCTAssertTrue(DockPlace.place(screen: screen, visible: visible, dockWidth: 500).isBesideDock)
-        let above = DockPlace.place(screen: screen, visible: visible, dockWidth: 1300)
+        XCTAssertTrue(DockPlace.place(screen: screen, visible: visible, dockWidth: 500, width: 340).isBesideDock)
+        XCTAssertFalse(DockPlace.place(screen: screen, visible: visible, dockWidth: 500, width: 560).isBesideDock)
+        let above = DockPlace.place(screen: screen, visible: visible, dockWidth: 1300, width: 340)
         XCTAssertFalse(above.isBesideDock)
-        XCTAssertGreaterThanOrEqual(above.origin.y, 90)
+        XCTAssertGreaterThanOrEqual(above.y, 90)
+        XCTAssertEqual(above.x(for: 340), 1512 / 2 - 170)
+    }
+
+    @MainActor
+    func testEachDesignKeepsItsWidthWithLongText() throws {
+        let long = String(repeating: "a-long-word ", count: 60)
+        let bodies: [[String: Any]] = [
+            ["tool_name": "Bash", "cwd": "/a-project-with-a-very-long-name-that-does-not-fit", "tool_input": ["command": long]],
+            ["tool_name": "Edit", "cwd": "/b", "tool_input": ["file_path": "/b/" + long, "old_string": long, "new_string": long]],
+            ["tool_name": "AskUserQuestion", "cwd": "/c", "tool_input": ["questions": [
+                ["question": long, "multiSelect": true, "options": [["label": long, "description": long]]],
+            ]]],
+        ]
+        for design in Design.allCases {
+            for index in bodies.indices {
+                let store = RequestStore(design: design, position: .dock)
+                for offset in bodies.indices {
+                    let body = bodies[(index + offset) % bodies.count]
+                    store.add(try XCTUnwrap(Request(json: JSONSerialization.data(withJSONObject: body)))) { _ in }
+                }
+                store.hovering = true
+                let size = NSHostingView(rootView: DesignedCard(store: store)).fittingSize
+                XCTAssertEqual(size.width, design.width, "\(design) \(index)")
+                XCTAssertGreaterThan(size.height, 60)
+            }
+        }
+    }
+
+    @MainActor
+    func testDesignIsSaved() {
+        // Tests run at the same time, so only this test changes the saved setting.
+        RequestStore().design = .rail
+        _ = Thumbnail.card(.halo, isDark: false)
+        XCTAssertEqual(RequestStore().design, .rail)
+        UserDefaults.standard.removeObject(forKey: "design")
+        XCTAssertEqual(RequestStore().design, .folder)
+    }
+
+    @MainActor
+    func testPositionIsSaved() {
+        RequestStore(design: .folder).position = .notch
+        XCTAssertEqual(RequestStore(design: .folder).position, .notch)
+        UserDefaults.standard.removeObject(forKey: "position")
+        XCTAssertEqual(RequestStore(design: .folder).position, .dock)
+    }
+
+    func testClaudeSessionLink() throws {
+        let folder = NSTemporaryDirectory() + UUID().uuidString, id = UUID().uuidString, old = UUID().uuidString
+        try FileManager.default.createDirectory(atPath: folder + "/a/b", withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(atPath: folder) }
+        func write(_ name: String, _ entry: [String: Any]) throws {
+            try JSONSerialization.data(withJSONObject: entry).write(to: URL(fileURLWithPath: "\(folder)/a/b/local_\(name).json"))
+        }
+        try write("1", ["sessionId": "local_1", "title": "about \(id)", "cliSessionId": UUID().uuidString])
+        try write("2", ["sessionId": "local_2", "cliSessionId": id, "previousCliSessionIds": [old]])
+        for session in [id, old] {
+            XCTAssertEqual(SessionLink.claudeURL(session: session, folder: folder)?.absoluteString, "claude://code/continue?session=local_2")
+        }
+        XCTAssertNil(SessionLink.claudeURL(session: UUID().uuidString, folder: folder))
+    }
+
+    func testRexLink() {
+        let id = UUID().uuidString.lowercased()
+        XCTAssertEqual(SessionLink(root: ["agentdock_bundle": "com.superlogical.rex", "agentdock_rex": "block:\(id)"])?.rex, "block:\(id)")
+        XCTAssertNil(SessionLink(root: ["agentdock_bundle": "com.superlogical.rex", "agentdock_rex": "--help"])?.rex)
+        XCTAssertEqual(SessionLink.rexSession(Data(#"{"session_id":"session:\#(id)"}"#.utf8)), "session:\(id)")
+        XCTAssertNil(SessionLink.rexSession(Data(#"{"session_id":"\" to quit"}"#.utf8)))
+    }
+
+    func testSessionLinkRejectsOtherValues() {
+        let link = SessionLink(root: ["agentdock_bundle": "com.apple.Terminal", "session_id": "x&y", "agentdock_iterm": "w0:a b",
+                                      "agentdock_tty": "/dev/ttys001\" & (do shell script \"x\")"])
+        XCTAssertNil(link?.session)
+        XCTAssertNil(link?.iterm)
+        XCTAssertNil(link?.tty)
+        XCTAssertNil(SessionLink(root: [:]), "a session without an app has nothing to open")
+    }
+
+    func testNotchPlace() {
+        let screen = NSRect(x: 0, y: 0, width: 1512, height: 982)
+        let real = NotchPlace.place(screen: screen, visible: NSRect(x: 0, y: 90, width: 1512, height: 859), safeTop: 32,
+                                    left: NSRect(x: 0, y: 950, width: 663, height: 32), right: NSRect(x: 848, y: 950, width: 664, height: 32))
+        XCTAssertEqual(real.notch, Notch(width: 185, height: 32, hasCamera: true))
+        XCTAssertEqual(real.top, NSPoint(x: 755.5, y: 982))
+        let frame = real.frame(for: NSSize(width: 410, height: 100))
+        XCTAssertEqual(frame.maxY, 982, "the top must touch the edge of the screen")
+        XCTAssertEqual(frame.midX, 755.5)
+        XCTAssertLessThan(real.frame(for: NSSize(width: 410, height: 5000)).height, 982)
+
+        // A second screen at the left, without a notch and with a hidden menu bar.
+        let other = NSRect(x: -1920, y: 100, width: 1920, height: 1080)
+        let drawn = NotchPlace.place(screen: other, visible: other, safeTop: 0, left: nil, right: nil)
+        XCTAssertEqual(drawn.notch, Notch(height: 24))
+        XCTAssertEqual(drawn.top, NSPoint(x: -960, y: 1180))
+    }
+
+    func testBottomIsAlwaysInTheCenter() {
+        let screen = NSRect(x: 0, y: 0, width: 1512, height: 982)
+        let place = DockPlace.place(screen: screen, visible: NSRect(x: 0, y: 90, width: 1512, height: 859), dockWidth: .infinity, width: 316)
+        XCTAssertFalse(place.isBesideDock)
+        XCTAssertEqual(place.x(for: 316), 756 - 158)
+        XCTAssertEqual(place.y, 100)
+    }
+
+    /// The top edge stays in place at the notch, so a card that gets higher would move its buttons.
+    @MainActor
+    func testCardAtTheNotchKeepsItsSizeUnderThePointer() throws {
+        let json = #"{"tool_name":"Bash","cwd":"/a","tool_input":{"command":"one\ntwo\nthree\nfour\nfive"}}"#
+        for design in Design.allCases {
+            let store = RequestStore(design: design, position: .notch)
+            store.add(try XCTUnwrap(Request(json: Data(json.utf8)))) { _ in }
+            let before = NSHostingView(rootView: DesignedCard(store: store)).fittingSize
+            store.hovering = true
+            XCTAssertEqual(NSHostingView(rootView: DesignedCard(store: store)).fittingSize, before, "\(design)")
+        }
+    }
+
+    @MainActor
+    func testRealRequestReplacesTheSample() throws {
+        let store = RequestStore(design: .folder, position: .dock)
+        store.showSample()
+        XCTAssertNotNil(store.current)
+        let real = try XCTUnwrap(Request(json: Data(#"{"tool_name":"Bash","cwd":"/a","tool_input":{"command":"ls\npwd"}}"#.utf8)))
+        store.add(real) { _ in }
+        store.showSample()
+        XCTAssertEqual(store.queue.map(\.id), [real.id])
+        XCTAssertEqual(real.subject, "ls …", "a command with more lines must not look complete")
+    }
+
+    @MainActor
+    func testMenuKeepsItsWidth() {
+        for position in Position.allCases {
+            let menu = NSHostingView(rootView: MenuPanel(store: RequestStore(design: .line, position: position)) {})
+            XCTAssertEqual(menu.fittingSize.width, MenuPanel.width)
+        }
+    }
+
+    @MainActor
+    func testEachDesignHasAThumbnail() {
+        for design in Design.allCases {
+            XCTAssertGreaterThan(Thumbnail.card(design, isDark: true).size.height, 30, "\(design)")
+        }
     }
 }
