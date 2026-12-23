@@ -158,7 +158,7 @@ final class HookFlowTests: XCTestCase {
         let second = try hook("two")
         _ = try await result(first)
         try await Task.sleep(for: .seconds(0.6))
-        XCTAssertEqual(store.current?.headline, "two")
+        XCTAssertEqual(store.current?.preview, "two")
         _ = try await result(second)
     }
 
@@ -227,7 +227,7 @@ final class HookFlowTests: XCTestCase {
         XCTAssertEqual(store.queue.count, 2, "only the visible request accepts clicks")
         store.decide(ids[0], .allow)
         store.decide(ids[1], .allow)
-        XCTAssertEqual(store.current?.headline, "two", "a double-click must not answer the next request")
+        XCTAssertEqual(store.current?.preview, "two", "a double-click must not answer the next request")
         _ = try await result(first)
         try await wait("armed again") { store.armed }
         store.decide(ids[1], .deny)
@@ -242,29 +242,84 @@ final class RequestTests: XCTestCase {
         return Request(json: json)!
     }
 
-    func testMultiLineCommandShowsThatItIsCut() {
+    func testCommandKeepsAllLines() {
         let r = request("Bash", ["command": "ls\nrm -rf x"])
-        XCTAssertEqual(r.headline, "ls …")
-        XCTAssertEqual(r.detail, "ls\nrm -rf x")
-        XCTAssertEqual(r.project, "harbor")
+        XCTAssertEqual(r.preview, "ls\nrm -rf x")
+        XCTAssertEqual(r.origin.project, "harbor")
     }
 
     func testHiddenCharactersAreVisible() {
-        XCTAssertEqual(request("Bash", ["command": "ls\u{202E}\r;x"]).headline, "ls⟨U+202E⟩⟨U+D⟩;x")
+        XCTAssertEqual(request("Bash", ["command": "ls\u{202E}\r;x"]).preview, "ls⟨U+202E⟩⟨U+D⟩;x")
     }
 
     func testEditShowsPathAndChange() {
-        let r = request("Edit", ["file_path": "/x/harbor/a/b.ts", "old_string": "1", "new_string": "2"])
-        XCTAssertEqual(r.headline, "a/b.ts")
-        XCTAssertEqual(r.detail, "/x/harbor/a/b.ts\n\nRemove:\n1\n\nAdd:\n2")
+        let r = request("Edit", ["file_path": "/x/harbor/a/b.ts", "old_string": "1\n", "new_string": "2\n3"])
+        XCTAssertEqual(r.preview, "a/b.ts\n1 removed, 2 added")
+        XCTAssertEqual(r.detail, "/x/harbor/a/b.ts\n- 1\n+ 2\n+ 3")
+    }
+
+    func testOriginFindsRepositoryWorktreeAndTitle() throws {
+        let files = FileManager.default
+        let base = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? files.removeItem(at: base) }
+        let main = base.appendingPathComponent("harbor"), tree = base.appendingPathComponent("wt")
+        let treeGit = main.appendingPathComponent(".git/worktrees/wt")
+        for folder in [main.appendingPathComponent("api/src"), treeGit, tree] {
+            try files.createDirectory(at: folder, withIntermediateDirectories: true)
+        }
+        try "ref: refs/heads/feat/login\n".write(to: main.appendingPathComponent(".git/HEAD"), atomically: true, encoding: .utf8)
+        try "0123abcd\n".write(to: treeGit.appendingPathComponent("HEAD"), atomically: true, encoding: .utf8)
+        try "gitdir: \(treeGit.path)\n".write(to: tree.appendingPathComponent(".git"), atomically: true, encoding: .utf8)
+        let transcript = base.appendingPathComponent("t.jsonl")
+        try #"{"type":"custom-title","customTitle":"Mine"}\#n{"type":"ai-title","aiTitle":"Generated"}\#n"#
+            .write(to: transcript, atomically: true, encoding: .utf8)
+
+        let inside = Origin(root: ["cwd": main.path + "/api/src", "transcript_path": transcript.path,
+                                   "agentdock_app": "iTerm", "agent_type": "Explore"])
+        XCTAssertEqual(inside.project, "harbor")
+        XCTAssertEqual(inside.branch, "feat/login")
+        XCTAssertEqual(inside.session, "Mine")
+        XCTAssertEqual(inside.source, "iTerm, Explore agent")
+        let worktree = Origin(root: ["cwd": tree.path])
+        XCTAssertEqual(worktree.project, "harbor")
+        XCTAssertNil(worktree.branch)
+        XCTAssertNil(worktree.source)
+    }
+
+    @MainActor
+    func testTabBringsRequestForwardAndKeepsAnswers() async throws {
+        let store = RequestStore()
+        let question: [String: Any] = ["question": "Q", "options": [["label": "A"]]]
+        var second = question; second["question"] = "R"
+        let ask = request("AskUserQuestion", ["questions": [question, second]]), run = request("Bash", ["command": "ls"])
+        store.add(ask) { _ in }
+        store.add(run) { _ in }
+        try await Task.sleep(for: .seconds(0.7))
+        store.choose(ask.id, 0)
+        store.bringForward(run.id)
+        XCTAssertEqual(store.current?.id, run.id)
+        XCTAssertFalse(store.armed, "a click on a tab must not also answer")
+        try await Task.sleep(for: .seconds(0.7))
+        store.decide(run.id, .deny)
+        XCTAssertEqual(store.progress.index, 1)
+        XCTAssertEqual(store.progress.answers, ["Q": "A"])
+    }
+
+    func testProjectsGetDifferentColorsAndKeepThem() {
+        let name = "agentdock-test-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        defer { defaults.removePersistentDomain(forName: name) }
+        let first = ["a", "b", "c"].map { Theme.tabIndex($0, count: 3, defaults: defaults) }
+        XCTAssertEqual(Set(first).count, 3)
+        XCTAssertEqual(["a", "b", "c"].map { Theme.tabIndex($0, count: 3, defaults: defaults) }, first)
     }
 
     func testCardMovesAboveAWideDock() {
         let screen = NSRect(x: 0, y: 0, width: 1512, height: 982)
         let visible = NSRect(x: 0, y: 90, width: 1512, height: 860)
-        XCTAssertTrue(DockPlace.place(screen: screen, visible: visible, dockWidth: 700).isBesideDock)
+        XCTAssertTrue(DockPlace.place(screen: screen, visible: visible, dockWidth: 500).isBesideDock)
         let above = DockPlace.place(screen: screen, visible: visible, dockWidth: 1300)
         XCTAssertFalse(above.isBesideDock)
-        XCTAssertGreaterThanOrEqual(above.card.minY, 90)
+        XCTAssertGreaterThanOrEqual(above.origin.y, 90)
     }
 }

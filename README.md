@@ -2,6 +2,9 @@
 
 A small card at the macOS Dock that shows Claude Code permission requests and questions. Click ✓ to allow or ✕ to deny, or click an answer.
 
+- The colored tab shows the project. Tabs behind it show other projects that wait, and a click on one shows its request.
+- The card also shows the folder, the Git branch, the session title and the app.
+- The line under the tab gets shorter as the time runs out.
 - Point at the card to see the full command or change.
 - The card shows beside the Dock when there is space, and above the Dock when there is not.
 - AgentDock never answers for you. After 60 seconds without an answer, or when the app is paused or closed, only the normal Claude Code prompt remains.

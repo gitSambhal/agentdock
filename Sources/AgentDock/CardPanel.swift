@@ -31,13 +31,12 @@ final class CardPanel: NSPanel {
         }
         if !isVisible {
             place = DockPlace.current()
-            let view = CardHostingView(rootView: CardView(
-                store: store, detailAlignment: place.isBesideDock ? .trailing : .center))
+            let view = CardHostingView(rootView: CardView(store: store))
             view.onHover = { [store] in store.hovering = $0 }
             view.sizingOptions = []
             contentView = view
         }
-        setFrame(questionFrame() ?? frame(expanded: store.hovering), display: true)
+        setFrame(cardFrame(), display: true)
         // This gives the keyboard back to the app that the user works in.
         if isKeyWindow && !store.progress.typing { orderOut(nil) }
         orderFrontRegardless()
@@ -57,22 +56,11 @@ final class CardPanel: NSPanel {
         return super.performKeyEquivalent(with: event)
     }
 
-    /// Questions always go above the Dock, because they are too tall for the space beside it.
-    private func questionFrame() -> NSRect? {
-        guard let request = store.current, !request.questions.isEmpty else { return nil }
-        let content = NSHostingView(rootView: QuestionView(store: store, request: request)).fittingSize
-        let width = QuestionView.width + 2 * CardSize.margin
-        let height = min(content.height + 2 * CardSize.margin, place.maxHeight)
-        return NSRect(x: place.aboveDock.x - width / 2, y: place.aboveDock.y - CardSize.margin, width: width, height: height)
-    }
-
-    /// The card keeps its position on the screen when the detail opens above it.
-    private func frame(expanded: Bool) -> NSRect {
-        let card = place.card.insetBy(dx: -CardSize.margin, dy: -CardSize.margin)
-        guard expanded else { return card }
-        let width = CardSize.detail.width + 2 * CardSize.margin
-        return NSRect(x: place.isBesideDock ? card.maxX - width : card.midX - width / 2, y: card.minY,
-                      width: width, height: card.height + CardSize.gap + CardSize.detail.height)
+    /// The bottom edge stays in place, so the buttons do not move when the card opens.
+    private func cardFrame() -> NSRect {
+        let content = NSHostingView(rootView: FolderCard(store: store)).fittingSize
+        return NSRect(x: place.origin.x, y: place.origin.y, width: FolderCard.width, height: min(content.height, place.maxHeight))
+            .insetBy(dx: -CardView.margin, dy: -CardView.margin)
     }
 }
 
@@ -95,35 +83,29 @@ private final class CardHostingView: NSHostingView<CardView> {
 }
 
 struct DockPlace {
-    let card: NSRect
-    let isBesideDock: Bool
-    /// The middle of the bottom edge for a card above the Dock.
-    let aboveDock: NSPoint
+    /// The bottom left corner of the card.
+    let origin: NSPoint
     let maxHeight: CGFloat
+    let isBesideDock: Bool
 
     @MainActor
     static func current() -> DockPlace {
         let dockScreen = NSScreen.screens.first { $0.visibleFrame.minY > $0.frame.minY }
         guard let screen = dockScreen ?? NSScreen.main ?? NSScreen.screens.first else {
-            return DockPlace(card: NSRect(origin: .zero, size: CardSize.card), isBesideDock: false,
-                             aboveDock: .zero, maxHeight: 600)
+            return DockPlace(origin: .zero, maxHeight: 600, isBesideDock: false)
         }
         return place(screen: screen.frame, visible: screen.visibleFrame, dockWidth: estimatedDockWidth())
     }
 
     static func place(screen: NSRect, visible: NSRect, dockWidth: CGFloat) -> DockPlace {
-        let size = CardSize.card
-        let dockHeight = visible.minY - screen.minY
-        let free = (screen.width - dockWidth) / 2
-        let above = NSPoint(x: screen.midX, y: visible.minY + 10)
+        let width = FolderCard.width
         let maxHeight = visible.height - 40
-        if dockHeight > 0, free >= size.width + 20 {
-            let y = screen.minY + max(6, (dockHeight - size.height) / 2)
-            return DockPlace(card: NSRect(origin: NSPoint(x: screen.midX + dockWidth / 2 + 10, y: y), size: size),
-                             isBesideDock: true, aboveDock: above, maxHeight: maxHeight)
+        if visible.minY > screen.minY, (screen.width - dockWidth) / 2 >= width + 20 {
+            return DockPlace(origin: NSPoint(x: screen.midX + dockWidth / 2 + 10, y: screen.minY + 10),
+                             maxHeight: maxHeight, isBesideDock: true)
         }
-        return DockPlace(card: NSRect(origin: NSPoint(x: above.x - size.width / 2, y: above.y), size: size),
-                         isBesideDock: false, aboveDock: above, maxHeight: maxHeight)
+        return DockPlace(origin: NSPoint(x: screen.midX - width / 2, y: visible.minY + 10),
+                         maxHeight: maxHeight, isBesideDock: false)
     }
 
     /// macOS has no public API for the Dock's width, so this counts the tiles and rounds up.

@@ -41,10 +41,15 @@ struct Question: Decodable {
 
 struct Request: Identifiable {
     let id = UUID()
-    let project: String
-    let action: String
-    let headline: String
+    let origin: Origin
+    /// The question at the top of the card, for example "Run this command?".
+    let ask: String
+    /// The short text. The card shows its first two lines.
+    let preview: String
+    /// The full text.
     let detail: String
+    /// True when the detail has "- " and "+ " lines.
+    let isChange: Bool
     /// Empty for a permission request.
     let questions: [Question]
 
@@ -54,6 +59,7 @@ struct Request: Identifiable {
         let input = root["tool_input"] as? [String: Any] ?? [:]
         let cwd = root["cwd"] as? String ?? ""
         func text(_ key: String) -> String? { input[key] as? String }
+
         if tool == "AskUserQuestion" {
             guard let questions = Question.parse(input) else { return nil }
             self.questions = questions
@@ -61,51 +67,64 @@ struct Request: Identifiable {
             questions = []
         }
         let path = text("file_path") ?? text("notebook_path")
+        let shortPath = path.map { $0.hasPrefix(cwd + "/") ? String($0.dropFirst(cwd.count + 1)) : $0 }
 
-        let action: String, summary: String, detail: String
+        let ask: String, preview: String, detail: String
+        var isChange = false
         switch tool {
         case "Bash":
-            action = "Run"
-            summary = text("command") ?? Self.pretty(input)
-            detail = summary
+            ask = "Run this command?"
+            detail = text("command") ?? Self.pretty(input)
+            preview = detail
         case "Edit":
-            action = "Edit"
-            summary = path ?? Self.pretty(input)
-            if let path, let old = text("old_string"), let new = text("new_string") {
+            ask = "Make this edit?"
+            if let path, let shortPath, let old = text("old_string"), let new = text("new_string") {
+                isChange = true
                 let all = input["replace_all"] as? Bool == true ? " (all matches)" : ""
-                detail = "\(path)\(all)\n\nRemove:\n\(old)\n\nAdd:\n\(new)"
+                let removed = Self.lines(old), added = Self.lines(new)
+                preview = "\(shortPath)\(all)\n\(removed.count) removed, \(added.count) added"
+                detail = (["\(path)\(all)"] + removed.map { "- " + $0 } + added.map { "+ " + $0 }).joined(separator: "\n")
             } else {
                 detail = Self.pretty(input)
+                preview = shortPath ?? detail
             }
         case "Write":
-            action = "Write"
-            summary = path ?? Self.pretty(input)
-            detail = path.map { "\($0)\n\n\(text("content") ?? "")" } ?? Self.pretty(input)
+            ask = "Write this file?"
+            if let path, let shortPath, let content = text("content") {
+                let count = Self.lines(content).count
+                preview = "\(shortPath)\n\(count) \(count == 1 ? "line" : "lines")"
+                detail = "\(path)\n\n\(content)"
+            } else {
+                detail = Self.pretty(input)
+                preview = shortPath ?? detail
+            }
         case let name where name.hasPrefix("mcp__"):
-            action = "MCP"
-            summary = name.dropFirst(5).replacingOccurrences(of: "__", with: " › ")
-            detail = "\(name)\n\n\(Self.pretty(input))"
+            ask = "Use this tool?"
+            let short = name.dropFirst(5).replacingOccurrences(of: "__", with: " › ")
+            preview = "\(short)\n\(Self.pretty(input, options: []))"
+            detail = "\(short)\n\n\(Self.pretty(input))"
         default:
-            action = tool
-            summary = path ?? text("url") ?? text("query") ?? Self.pretty(input)
+            ask = ["Read": "Read this file?", "WebFetch": "Open this page?", "WebSearch": "Search the web for this?"][tool]
+                ?? "Allow \(tool)?"
             detail = Self.pretty(input)
+            preview = shortPath ?? text("url") ?? text("query") ?? detail
         }
 
-        self.project = Self.visible(cwd.isEmpty ? "unknown" : (cwd as NSString).lastPathComponent)
-        self.action = Self.visible(action)
+        origin = Origin(root: root)
+        self.ask = Self.visible(ask)
+        self.preview = Self.visible(preview)
         self.detail = Self.visible(detail)
-        // The home folder is noise in a one-line path. The detail keeps the full path.
-        let short = tool != "Bash" && path != nil
-            ? summary.replacingOccurrences(of: cwd + "/", with: "")
-            : summary
-        let lines = Self.visible(short).trimmingCharacters(in: .whitespacesAndNewlines)
-            .split(separator: "\n", maxSplits: 1)
-        self.headline = (lines.first.map(String.init) ?? "") + (lines.count > 1 ? " …" : "")
+        self.isChange = isChange
     }
 
-    private static func pretty(_ value: [String: Any]) -> String {
+    private static func lines(_ text: String) -> [String] {
+        guard !text.isEmpty else { return [] }
+        return (text.hasSuffix("\n") ? String(text.dropLast()) : text).components(separatedBy: "\n")
+    }
+
+    private static func pretty(_ value: [String: Any], options: JSONSerialization.WritingOptions = .prettyPrinted) -> String {
         guard let data = try? JSONSerialization.data(
-            withJSONObject: value, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]) else { return "" }
+            withJSONObject: value, options: options.union([.sortedKeys, .withoutEscapingSlashes])) else { return "" }
         return String(decoding: data, as: UTF8.self)
     }
 

@@ -9,10 +9,19 @@ signal(SIGPIPE, SIG_IGN)
 let unsupportedTools: Set<String> = ["ExitPlanMode"]
 
 let input = FileHandle.standardInput.readDataToEndOfFile()
-guard let request = try? JSONSerialization.jsonObject(with: input) as? [String: Any],
-      let tool = request["tool_name"] as? String, !unsupportedTools.contains(tool),
-      var line = try? JSONSerialization.data(withJSONObject: request)
+guard var request = try? JSONSerialization.jsonObject(with: input) as? [String: Any],
+      let tool = request["tool_name"] as? String, !unsupportedTools.contains(tool)
 else { exit(0) }
+
+// Only this process knows which app the session runs in.
+let environment = ProcessInfo.processInfo.environment
+if environment["CLAUDE_CODE_ENTRYPOINT"] == "claude-desktop" {
+    request["agentdock_app"] = "Claude app"
+} else if let terminal = environment["TERM_PROGRAM"], !terminal.isEmpty {
+    let names = ["Apple_Terminal": "Terminal", "iTerm.app": "iTerm", "vscode": "VS Code", "ghostty": "Ghostty"]
+    request["agentdock_app"] = names[terminal] ?? terminal
+}
+guard var line = try? JSONSerialization.data(withJSONObject: request) else { exit(0) }
 line.append(0x0A)
 
 let path = CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : Wire.socketPath

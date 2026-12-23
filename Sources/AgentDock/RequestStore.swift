@@ -10,7 +10,7 @@ struct QuestionProgress {
     var answers: [String: String] = [:]
 }
 
-/// The queue of open requests, oldest first. The card shows the first one.
+/// The queue of open requests, oldest first, unless the user selects another one. The card shows the first one.
 @MainActor
 final class RequestStore: ObservableObject {
     static let armDelay: TimeInterval = 0.5
@@ -35,6 +35,8 @@ final class RequestStore: ObservableObject {
     let timeout: TimeInterval
     private var armCount = 0
     private var countdownCount = 0
+    /// Answers of a question card that the user put behind another card.
+    private var savedProgress: [UUID: QuestionProgress] = [:]
     private var replies: [UUID: (Decision) -> Void] = [:]
 
     init(timeout: TimeInterval = Wire.appTimeout) { self.timeout = timeout }
@@ -45,6 +47,16 @@ final class RequestStore: ObservableObject {
         guard !paused else { return reply(.pass) }
         replies[request.id] = reply
         update { $0.append(request) }
+    }
+
+    /// A click on the tab of a waiting request.
+    func bringForward(_ id: UUID) {
+        guard let index = queue.firstIndex(where: { $0.id == id }) else { return }
+        update { $0.insert($0.remove(at: index), at: 0) }
+    }
+
+    func secondsLeft(at date: Date) -> Int {
+        Int(min(timeout, max(0, deadline.timeIntervalSince(date))).rounded(.up))
     }
 
     /// A click on the card.
@@ -111,6 +123,7 @@ final class RequestStore: ObservableObject {
     /// The hook closed the connection: someone answered in the terminal, or the session ended.
     func drop(_ id: UUID) {
         guard replies.removeValue(forKey: id) != nil else { return }
+        savedProgress[id] = nil
         update { $0.removeAll { $0.id == id } }
     }
 
@@ -123,7 +136,12 @@ final class RequestStore: ObservableObject {
         let before = current?.id
         change(&queue)
         if current?.id != before {
-            progress = QuestionProgress()
+            if let before, queue.contains(where: { $0.id == before }) {
+                progress.typing = false
+                progress.text = ""
+                savedProgress[before] = progress
+            }
+            progress = current.flatMap { savedProgress.removeValue(forKey: $0.id) } ?? QuestionProgress()
             arm()
             startCountdown()
         }
