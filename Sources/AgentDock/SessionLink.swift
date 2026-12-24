@@ -102,25 +102,68 @@ struct SessionLink {
         Task.detached { run("/usr/bin/osascript", ["-e", script]) }
     }
 
-    /// The tool of Rex selects the pane and its tab. Then the app shows the session, and macOS asks the user one time
-    /// if AgentDock can control Rex.
+    /// Rex keeps its own tab for each session and ignores the tab that its server selects. A direct command needs the
+    /// Remote Control setting, so this goes to the pane with the "next" and "previous" actions of the app.
+    /// macOS asks the user one time if AgentDock can control Rex.
     private static func showRexPane(_ block: String) {
-        let tool = NSHomeDirectory() + "/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS/rex"
-        let options = ["--autostart=false", "--timeout", "3s"]
-        run(tool, options + ["focus", "-s", block, block])
-        // The user can move a tab to another session, so this asks for the session at the time of the click.
-        guard let data = run(tool, options + ["session", "inspect", block, "--json"]), let session = rexSession(data) else { return }
-        run("/usr/bin/osascript", ["-e", """
-        tell application id "com.superlogical.rex"
-            show (first session whose id ends with "/\(session)")
-            activate
-        end tell
-        """])
+        // The app tells the server which tab it shows. It can do that late, so this checks the place after each move.
+        for _ in 0..<4 {
+            // The user can move a tab to another session, so this asks for the place at the time of the click.
+            guard let data = run(rexTool, ["--autostart=false", "--timeout", "3s", "session", "inspect", block, "--json"]),
+                  let place = RexPlace(data, block: block) else { return }
+            guard run("/usr/bin/osascript", ["-e", place.script]) != nil else { return }
+            if place.tabs == 0, place.panes == 0 {
+                Thread.sleep(forTimeInterval: 0.3)
+                guard let data = run(rexTool, ["--autostart=false", "--timeout", "3s", "session", "inspect", block, "--json"]),
+                      let now = RexPlace(data, block: block), now != place else { return }
+            }
+        }
     }
 
-    static func rexSession(_ json: Data) -> String? {
-        let session = (try? JSONSerialization.jsonObject(with: json) as? [String: Any])?["session_id"] as? String
-        return session.flatMap { $0.range(of: "^session:[0-9a-f-]{36}$", options: .regularExpression) == nil ? nil : $0 }
+    private static let rexTool = NSHomeDirectory()
+        + "/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS/rex"
+
+    /// The way from the visible tab and pane of a Rex session to the pane of a card.
+    struct RexPlace: Equatable {
+        let session: String
+        /// Negative when the tab is before the visible one. "Next" after the last tab goes to another session.
+        let tabs: Int
+        /// The panes of a tab are a circle, so this is never negative.
+        let panes: Int
+
+        init?(_ json: Data, block: String) {
+            struct Session: Decodable {
+                struct Window: Decodable {
+                    struct Layer: Decodable { let blocks: [Block] }
+                    struct Block: Decodable { let block_id: String }
+                    let window_id: String, focused_block_id: String?, layers: [Layer]
+                }
+                let session_id: String, active_window_id: String?, windows: [Window]
+            }
+            guard let all = try? JSONDecoder().decode(Session.self, from: json),
+                  all.session_id.range(of: "^session:[0-9a-f-]{36}$", options: .regularExpression) != nil else { return nil }
+            let blocks = all.windows.map { $0.layers.flatMap { $0.blocks.map(\.block_id) } }
+            guard let tab = blocks.firstIndex(where: { $0.contains(block) }), let pane = blocks[tab].firstIndex(of: block) else { return nil }
+            session = all.session_id
+            tabs = tab - (all.windows.firstIndex { $0.window_id == all.active_window_id } ?? tab)
+            let focused = all.windows[tab].focused_block_id.flatMap { blocks[tab].firstIndex(of: $0) } ?? pane
+            panes = (pane - focused + blocks[tab].count) % blocks[tab].count
+        }
+
+        var script: String {
+            """
+            tell application id "com.superlogical.rex"
+                show (first session whose id ends with "/\(session)")
+                repeat \(abs(tabs)) times
+                    perform "client.tab.\(tabs < 0 ? "previous" : "next")"
+                end repeat
+                repeat \(panes) times
+                    perform "pane.focus_next"
+                end repeat
+                activate
+            end tell
+            """
+        }
     }
 
     /// Waits for the program, so do not call this on the main thread.

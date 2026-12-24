@@ -515,8 +515,25 @@ final class RequestTests: XCTestCase {
         let id = UUID().uuidString.lowercased()
         XCTAssertEqual(SessionLink(root: ["agentdock_bundle": "com.superlogical.rex", "agentdock_rex": "block:\(id)"])?.rex, "block:\(id)")
         XCTAssertNil(SessionLink(root: ["agentdock_bundle": "com.superlogical.rex", "agentdock_rex": "--help"])?.rex)
-        XCTAssertEqual(SessionLink.rexSession(Data(#"{"session_id":"session:\#(id)"}"#.utf8)), "session:\(id)")
-        XCTAssertNil(SessionLink.rexSession(Data(#"{"session_id":"\" to quit"}"#.utf8)))
+    }
+
+    /// Rex shows tab 2 of 3. The card can belong to a tab before or after it, or to another pane of a tab.
+    func testRexPlace() {
+        let id = UUID().uuidString.lowercased()
+        func place(_ block: String, active: String = "w2", session: String? = nil) -> SessionLink.RexPlace? {
+            let tabs = [("w1", ["a"]), ("w2", ["b"]), ("w3", ["c", "d", "e"])].map { window, blocks in
+                ["window_id": window, "focused_block_id": blocks.count > 1 ? "d" : blocks[0],
+                 "layers": [["blocks": blocks.map { ["block_id": $0] }]]] as [String: Any]
+            }
+            let json: [String: Any] = ["session_id": session ?? "session:\(id)", "active_window_id": active, "windows": tabs]
+            return SessionLink.RexPlace(try! JSONSerialization.data(withJSONObject: json), block: block)
+        }
+        XCTAssertEqual(["a", "b", "c", "d", "e"].map { place($0)?.tabs }, [-1, 0, 1, 1, 1])
+        XCTAssertEqual(["a", "b", "c", "d", "e"].map { place($0)?.panes }, [0, 0, 2, 0, 1])
+        XCTAssertEqual(place("c", active: "w1")?.tabs, 2)
+        XCTAssertTrue(place("a")?.script.contains("client.tab.previous") == true)
+        XCTAssertNil(place("closed"), "a closed pane has no place")
+        XCTAssertNil(place("a", session: "\" to quit"))
     }
 
     func testSessionLinkRejectsOtherValues() {
