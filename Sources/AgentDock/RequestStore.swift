@@ -62,7 +62,8 @@ final class RequestStore: ObservableObject {
     @Published var showsSeconds: Bool { didSet { UserDefaults.standard.set(showsSeconds, forKey: "showsSeconds") } }
     @Published var hovering = false {
         didSet {
-            if hovering { keepQuestionOpen() }
+            guard hovering != oldValue else { return }
+            if hovering || current?.isFinished == true { keepQuestionOpen() }
             onChange?()
         }
     }
@@ -112,8 +113,7 @@ final class RequestStore: ObservableObject {
     /// later would move the buttons under the pointer.
     var isOpen: Bool { hovering || position == .notch }
 
-    /// A finished answer can be long, and at the notch it stays short. A click shows all of it in the session.
-    var showsAllText: Bool { !isPicture && isOpen && !(position == .notch && current?.isFinished == true) }
+    var showsAllText: Bool { !isPicture && isOpen }
 
     /// Only some cards have a ring for the time. The others have a line or a number.
     var hasRing: Bool { position == .notch || design == .liquid || design == .island }
@@ -298,6 +298,8 @@ final class RequestStore: ObservableObject {
         countdownCount += 1
         guard let id = current?.id else { return }
         let count = countdownCount
+        // The user reads the answer. The time starts again when the mouse leaves the card.
+        guard !(hovering && current?.isFinished == true) else { return deadline = .distantFuture }
         deadline = Date().addingTimeInterval(timeout)
         DispatchQueue.main.asyncAfter(deadline: .now() + timeout) { [weak self] in
             if self?.countdownCount == count { self?.finish(id, .pass) }

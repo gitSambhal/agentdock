@@ -58,6 +58,8 @@ struct Request: Identifiable {
     let questions: [Question]
     /// The card says that the agent finished its answer. There is nothing to allow.
     let isFinished: Bool
+    /// The text of a finished answer.
+    let answer: Answer?
     let session: String?
     let link: SessionLink?
 
@@ -66,20 +68,22 @@ struct Request: Identifiable {
         session = root["session_id"] as? String
         link = SessionLink(root: root)
         if root["hook_event_name"] as? String == "Stop" {
-            let message = Self.visible(Self.plain(root["last_assistant_message"] as? String ?? ""))
-            let lines = message.split(separator: "\n").map(String.init)
+            let message = root["last_assistant_message"] as? String ?? ""
+            let answer = Answer(markdown: message.allSatisfy(\.isWhitespace) ? "The answer is in the session." : message)
+            self.answer = answer
             origin = Origin(root: root)
             isFinished = true
             ask = "Claude finished"
             action = "finished:"
-            subject = lines.first ?? "The answer is in the session."
-            preview = subject
-            detail = lines.isEmpty ? subject : message
+            subject = answer.plainSummary.split(separator: "\n").joined(separator: " ")
+            preview = answer.plainSummary
+            detail = answer.plain
             isChange = false
             questions = []
             return
         }
         isFinished = false
+        answer = nil
         guard let tool = root["tool_name"] as? String else { return nil }
         let input = root["tool_input"] as? [String: Any] ?? [:]
         let cwd = root["cwd"] as? String ?? ""
@@ -146,15 +150,6 @@ struct Request: Identifiable {
         self.preview = Self.visible(preview)
         self.detail = Self.visible(detail)
         self.isChange = isChange
-    }
-
-    /// The text of an answer without the most usual Markdown signs.
-    static func plain(_ text: String) -> String {
-        text.components(separatedBy: "\n").map { line in
-            let line = line.replacingOccurrences(of: "^#{1,6} +", with: "", options: .regularExpression)
-            let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-            return (try? AttributedString(markdown: line, options: options)).map { String($0.characters) } ?? line
-        }.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private static func lines(_ text: String) -> [String] {

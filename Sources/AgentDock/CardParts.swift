@@ -90,15 +90,22 @@ struct CodeWell: View {
     /// Text without a background, until it opens.
     var bare = false
     var fontSize: CGFloat = 11.5
-    private var font: NSFont {
-        request.isFinished ? .systemFont(ofSize: fontSize + 0.5) : .monospacedSystemFont(ofSize: fontSize, weight: .medium)
-    }
+    private var font: NSFont { .monospacedSystemFont(ofSize: fontSize, weight: .medium) }
     private static let inset: CGFloat = 7
     private static let maxHeight: CGFloat = 260
     /// Very long text makes the card slow.
     private static let maxCharacters = 20_000
 
     var body: some View {
+        if let answer = request.answer {
+            AnswerWell(answer: answer, isOpen: isOpen, theme: theme, centered: centered, bare: bare, fontSize: fontSize + 0.5)
+                .id(request.id)
+        } else {
+            well
+        }
+    }
+
+    private var well: some View {
         Group {
             if isOpen && hasMore {
                 ScrollView {
@@ -154,6 +161,88 @@ struct CodeWell: View {
             out += part
         }
         return out
+    }
+}
+
+/// The summary of a finished answer. In the open card, the user scrolls down to read the full answer.
+private struct AnswerWell: View {
+    let answer: Answer
+    let isOpen: Bool
+    let theme: Theme
+    let centered: Bool
+    let bare: Bool
+    let fontSize: CGFloat
+    @Environment(\.isAtNotch) private var isAtNotch
+    @State private var isAtEnd = false
+    private static let inset: CGFloat = 7
+    private static let fade: CGFloat = 26
+
+    var body: some View {
+        let scrolls = isOpen && !answer.rest.characters.isEmpty
+        let isBare = (centered || bare) && !scrolls
+        Group {
+            if scrolls {
+                // The hidden copy gives the scroll view its height, up to the limit.
+                full.frame(maxHeight: isAtNotch ? 170 : 260, alignment: .top)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .hidden()
+                    .overlay { scroll }
+            } else {
+                text(answer.summary, centered: centered).lineLimit(isOpen ? nil : 5)
+            }
+        }
+        .padding(Self.inset)
+        .padding(.horizontal, isBare ? -Self.inset : 0)
+        .background(isBare ? .clear : theme.well, in: RoundedRectangle(cornerRadius: 8))
+    }
+
+    private var scroll: some View {
+        ScrollView { full }
+            .scrollBounceBehavior(.basedOnSize)
+            .onScrollGeometryChange(for: Bool.self) {
+                $0.contentOffset.y + $0.containerSize.height >= $0.contentSize.height - 4
+            } action: { isAtEnd = $1 }
+            // The text fades out at the bottom while there is more to read.
+            .mask {
+                VStack(spacing: 0) {
+                    Color.black
+                    LinearGradient(colors: [.black, .black.opacity(isAtEnd ? 1 : 0.1)], startPoint: .top, endPoint: .bottom)
+                        .frame(height: Self.fade)
+                }
+            }
+            // The visible part can end at an empty line, and then the fade shows nothing.
+            .overlay(alignment: .bottom) {
+                HStack(spacing: 4) {
+                    Text("Scroll for more")
+                    Image(systemName: "chevron.down").imageScale(.small)
+                }
+                .font(.system(size: 10.5, weight: .medium))
+                .foregroundStyle(theme.ink)
+                .padding(.horizontal, 9).padding(.vertical, 3)
+                .background(theme.line, in: Capsule())
+                .background(theme.body, in: Capsule())
+                .opacity(isAtEnd ? 0 : 1)
+                .animation(.easeOut(duration: 0.15), value: isAtEnd)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
+    }
+
+    private var full: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            text(answer.summary).fontWeight(.medium)
+            theme.line.frame(height: 1)
+            text(answer.rest)
+        }
+    }
+
+    private func text(_ content: AttributedString, centered: Bool = false) -> some View {
+        Text(content)
+            .font(.system(size: fontSize))
+            .foregroundStyle(theme.ink)
+            .multilineTextAlignment(centered ? .center : .leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: centered ? .center : .leading)
     }
 }
 

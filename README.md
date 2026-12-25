@@ -58,7 +58,7 @@ Click the hand icon in the menu bar and select one of the three positions.
 
 ## Finished answers
 
-This option is off at first. When it is on, a card shows the first line of each finished answer for 20 seconds. A green check and the words "Claude finished" show that it is not a request. At the notch, the light along the edge is green too, and the icon in the menu bar is a check until the card closes. Click the icon, the card or **Open session** to go to the session. A request that waits for your answer always comes first.
+This option is off at first. When it is on, a card shows a short summary of each finished answer for 20 seconds. Scroll down in the card to read the full answer. At the Dock, first move the mouse onto the card to open it. The card stays open while the mouse is on it. The summary is the "TL;DR" of the answer if it has one, or its first paragraph, so the app sends nothing to a model. A green check and the words "Claude finished" show that it is not a request. At the notch, the light along the edge is green too, and the icon in the menu bar is a check until the card closes. Click the icon, the card or **Open session** to go to the session. A request that waits for your answer always comes first.
 
 1. Click the hand icon in the menu bar and turn on **Show when Claude finishes**.
 2. Add this part to `hooks` in your [Claude Code user settings](https://code.claude.com/docs/en/settings), after the `PermissionRequest` part from the installation:

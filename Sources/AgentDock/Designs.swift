@@ -226,7 +226,9 @@ struct SentenceCard: View {
             if let question = store.question {
                 OptionList(store: store, request: request, question: question, theme: theme, look: .serif)
                     .padding(.horizontal, -10)
-            } else if !request.isFinished && request.detail != shownSubject {
+            } else if request.isFinished {
+                CodeWell(request: request, isOpen: store.showsAllText, theme: theme, width: Design.sentence.width - 44, bare: true, fontSize: 13)
+            } else if request.detail != shownSubject {
                 CodeWell(request: request, isOpen: store.showsAllText, theme: theme, width: Design.sentence.width - 44, short: rest)
             }
             VStack(alignment: .leading, spacing: 6) {
@@ -276,9 +278,9 @@ struct SentenceCard: View {
         if let question = store.question {
             return out + part(" asks: ", theme.quiet, normal) + part(Request.visible(question.text), theme.ink, strong)
         }
+        if request.isFinished { return out + part(" finished", theme.quiet, normal) }
         out += part(" \(request.action) ", theme.quiet, normal)
-        out += part(shownSubject, theme.ink, request.isFinished ? normal : .system(size: 14.5, weight: .medium, design: .monospaced))
-        if request.isFinished { return out }
+        out += part(shownSubject, theme.ink, .system(size: 14.5, weight: .medium, design: .monospaced))
         if let branch = request.origin.branch {
             out += part(" on ", theme.quiet, normal) + part(branch, theme.ink, strong)
         }

@@ -133,6 +133,14 @@ button.tab:hover { height: 22px; }
 .act:disabled { opacity: .4; cursor: default; }
 .finished { cursor: pointer; }
 .finished .well { font: 12px/1.4 var(--sans); }
+.finished .well .full b { font-weight: 600; }
+.finished .well hr { height: 1px; margin: 7px 0; border: 0; background: color-mix(in srgb, var(--ink) 18%, transparent); }
+.island.finished .well { max-height: 170px; }
+.island.finished .well .short { display: none; }
+.island.finished .well .full { display: block; }
+.scrolls { position: sticky; bottom: 0; display: none; width: max-content; margin: -22px auto 0; padding: 2px 9px; border-radius: 10px; background: var(--ink); color: var(--body); font-size: 10.5px; font-weight: 500; pointer-events: none; }
+.island .scrolls, .card:hover .scrolls, .card:has(:focus-visible) .scrolls { display: block; }
+.well.end .scrolls { visibility: hidden; }
 .finished { --done: #1c8246; --on-done: #fff; }
 .shape .finished, .light.done { --done: #5fd38a; --on-done: #000; }
 .finished .head span::before { content: "✓"; display: inline-block; width: 15px; margin-right: 6px; border-radius: 50%; background: var(--done); color: var(--on-done); font: 700 10px/15px var(--sans); text-align: center; vertical-align: 1px; }
@@ -233,7 +241,7 @@ button.tab:hover { height: 22px; }
         <a href="#install" data-open="install">How to install</a>
       </div>
       <p class="brew">Or use Homebrew: <code>brew install --cask gitSambhal/tap/agentdock</code></p>
-      <p class="needs">Version 1.1.1. Free, for macOS 15 or later, Apple silicon and Intel. <a href="https://github.com/gitSambhal/agentdock/releases">See what is new</a>. <a href="https://github.com/gitSambhal/agentdock">See the source on GitHub</a></p>
+      <p class="needs">Version 1.2.0. Free, for macOS 15 or later, Apple silicon and Intel. <a href="https://github.com/gitSambhal/agentdock/releases">See what is new</a>. <a href="https://github.com/gitSambhal/agentdock">See the source on GitHub</a></p>
     </div>
     <div class="stage" aria-label="Live demo">
       <div class="screen" id="screen">
@@ -338,7 +346,7 @@ button.tab:hover { height: 22px; }
     </div>
     <div role="tabpanel" id="p-finished" aria-labelledby="t-finished" style="--c:var(--plum)" hidden>
       <h2>Go to the session when Claude finishes</h2>
-      <p>This option is off at first. When it is on, a card shows the first line of each finished answer for 20 seconds, with a green check. At the notch, the light along the edge is green too. Click the card to open its session. A request that waits for you always comes first.</p>
+      <p>This option is off at first. When it is on, a card shows a short summary of each finished answer for 20 seconds, with a green check. Scroll down in the card to read the full answer. The card stays open while the mouse is on it. At the notch, the light along the edge is green too. Click the card to open its session. A request that waits for you always comes first.</p>
       <ol class="steps">
         <li>Click the hand icon in the menu bar and turn on <strong>Show when Claude finishes</strong>.</li>
         <li>Click <strong>Copy hook</strong>, and add the hook to <code>hooks</code> in your <a href="https://code.claude.com/docs/en/settings">Claude Code user settings</a>.</li>
@@ -409,7 +417,8 @@ const REQUESTS = [
 ];
 // Shows after the last request.
 const FINISHED = { project: "shop-app", ask: "Claude finished", session: "Fix the checkout tests", branch: "fix/checkout", app: "Claude app",
-  short: "The checkout tests pass now. I corrected the price rounding in two files.", finished: true, seconds: 20 };
+  short: "The checkout tests pass now. I corrected the price rounding in two files.", finished: true, seconds: 20,
+  rest: [["What changed"], "• cart.ts: rounds each line to two decimals\n• tax.ts: uses the same rounding", ["Why"], "The total added the prices before it rounded them. With three items at 9.99, the cart was one cent too high.", ["Tests"], "• 14 checkout tests pass\n• I added one test for the cart with three items", "Run the full test suite before you merge."] };
 // The light behind the card at the notch: deep, left, middle, right.
 const GLOW = {
   "shop-app": ["#10184e", "#3192ad", "#385bc7", "#5c34ba"],
@@ -549,10 +558,18 @@ function bring(request) {
   show(true);
 }
 function well(r) {
-  const box = el("pre", { className: "well" + (r.change ? " more" : "") }, el("span", { className: "short", textContent: r.short }));
+  const box = el("pre", { className: "well" + (r.change || r.rest ? " more" : "") }, el("span", { className: "short", textContent: r.short }));
   if (r.change) {
     const [path, removed, added] = r.change;
     box.append(el("span", { className: "full" }, path + "\n", el("del", { textContent: "- " + removed }), "\n", el("ins", { textContent: "+ " + added })));
+  }
+  if (r.rest) {
+    box.tabIndex = 0;
+    box.setAttribute("aria-label", "The answer of Claude");
+    const full = el("span", { className: "full" }, el("b", { textContent: r.short }), el("hr"));
+    r.rest.forEach((part, i) => full.append(i ? "\n\n" : "", Array.isArray(part) ? el("b", { textContent: part[0] }) : part));
+    box.append(full, el("span", { className: "scrolls", textContent: "Scroll for more" }));
+    box.onscroll = () => box.classList.toggle("end", box.scrollTop + box.clientHeight >= box.scrollHeight - 4);
   }
   return box;
 }
@@ -596,6 +613,8 @@ function foot(r) {
 }
 function tick() {
   if (!queue.length) return;
+  // The card of an answer stays while the user reads.
+  if (queue[0].finished && slot.querySelector(".finished:hover, .finished :focus-visible")) deadline = Date.now() + queue[0].seconds * 1000;
   const left = (deadline - Date.now()) / ((queue[0].seconds ?? SECONDS) * 1000);
   if (left <= 0) {
     say(queue[0].project, queue[0].finished ? "the card closed after 20 seconds" : "no answer in 60 seconds, so the normal prompt remains");

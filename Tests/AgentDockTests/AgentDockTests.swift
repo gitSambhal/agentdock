@@ -69,7 +69,7 @@ final class HookFlowTests: XCTestCase {
         XCTAssertEqual(output, "")
         try await wait("card stays after the hook exits") { store.armed && store.current?.isFinished == true }
         XCTAssertEqual(store.queue.count, 1, "a script has no session to open")
-        XCTAssertEqual(store.current?.preview, "Two tests pass")
+        XCTAssertEqual(store.current?.preview, "More", "a heading is not a summary")
         XCTAssertEqual(store.current?.detail, "Two tests pass\n\nMore")
         XCTAssertEqual(store.current?.origin.source, "iTerm")
         XCTAssertEqual(store.current?.link?.iterm, session)
@@ -293,6 +293,75 @@ final class HookFlowTests: XCTestCase {
 }
 
 final class RequestTests: XCTestCase {
+    /// The summary comes from the answer, and the text below it does not repeat it.
+    func testAnswerSummary() {
+        func check(_ markdown: String, _ summary: String, _ rest: String, line: UInt = #line) {
+            let answer = Answer(markdown: markdown)
+            XCTAssertEqual(answer.plainSummary, summary, line: line)
+            XCTAssertEqual(String(answer.rest.characters), rest, line: line)
+        }
+        check("Done", "Done", "")
+        check("**Fixed.** The `a` test passes.\n\n- one\n- two", "Fixed. The a test passes.", "• one\n• two")
+        check("# Result\n\nIt works.", "It works.", "Result\n\nIt works.")
+        check("Long story.\n\n**TL;DR:** It works.", "It works.", "Long story.\n\nTL;DR: It works.")
+        check("Long story.\n\n## Summary\n\nIt works.", "It works.", "Long story.\n\nSummary\n\nIt works.")
+        check("Summary of the files is below.\n\nMore", "Summary of the files is below.", "More")
+        check("I made two changes:\n\n- one\n- two\n\nEnd", "I made two changes:\n\n• one\n• two", "End")
+        check("```\n# no heading\n\n**x**\n```\n\nIt works.", "It works.", "# no heading\n\n**x**\n\nIt works.")
+        check("Ok.\n\n| A | B |\n|---|:-:|\n| 1 | **2** |", "Ok.", "A | B\n1 | 2")
+        check("## Only a heading", "Only a heading", "")
+
+        let sentence = "This sentence has some words in it. "
+        let long = Answer(markdown: String(repeating: sentence, count: 20))
+        XCTAssertLessThanOrEqual(long.plainSummary.count, Answer.maxSummary)
+        XCTAssertTrue(long.plainSummary.hasSuffix("in it."))
+        XCTAssertTrue(String(long.rest.characters).hasPrefix("This sentence"))
+        let words = Answer(markdown: String(repeating: "word ", count: 100))
+        XCTAssertTrue(words.plainSummary.hasSuffix("word…"))
+        XCTAssertEqual(words.rest, words.text, "a cut sentence shows again in full")
+        XCTAssertTrue(Answer(markdown: "a\u{202E}b").plain.contains("U+202E"))
+        XCTAssertTrue(Answer(markdown: "[a](https://example.com)").text.runs.allSatisfy { $0.link == nil })
+        XCTAssertTrue(Answer(markdown: String(repeating: "x", count: 20_005)).plain.contains("5 more characters"))
+    }
+
+    /// The card stays open while the user reads, and a long answer does not make the card too high.
+    @MainActor func testReadingAnswer() async throws {
+        let showed = UserDefaults.standard.object(forKey: "showsFinished")
+        defer { UserDefaults.standard.set(showed, forKey: "showsFinished") }
+        func answer(_ text: String) throws -> Request {
+            try XCTUnwrap(Request(json: JSONSerialization.data(withJSONObject: [
+                "hook_event_name": "Stop", "session_id": "a", "cwd": "/a", "last_assistant_message": text])))
+        }
+        for position in [Position.dock, .notch] {
+            for design in Design.allCases {
+                func height(_ text: String, hovering: Bool) throws -> CGFloat {
+                    let store = RequestStore(design: design, position: position)
+                    store.showsFinished = true
+                    store.addFinished(try answer(text))
+                    store.hovering = hovering
+                    let card = position == .notch ? AnyView(NotchCard(store: store)) : AnyView(DesignedCard(store: store))
+                    let size = NSHostingView(rootView: card).fittingSize
+                    if hovering || design != .island { XCTAssertEqual(size.width, design.width, "\(design)") }
+                    return size.height
+                }
+                let long = "It works.\n\n" + String(repeating: "A line of the answer.\n\n", count: 80)
+                let short = try height("It works.", hovering: true), open = try height(long, hovering: true)
+                XCTAssertGreaterThan(open, short + 60, "\(design)")
+                XCTAssertLessThan(open, short + 290, "\(design)")
+                XCTAssertLessThan(try height("It works.\n\nYes.", hovering: true), open, "\(design)")
+            }
+        }
+        let store = RequestStore(timeout: 0.2)
+        store.showsFinished = true
+        store.addFinished(try answer("It works."))
+        store.hovering = true
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertNotNil(store.current, "the user reads")
+        store.hovering = false
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertNil(store.current)
+    }
+
     /// A request and a finished answer have different sounds, and requests that arrive together make one.
     @MainActor func testSounds() throws {
         let before = UserDefaults.standard.object(forKey: "playsSounds")
